@@ -55,4 +55,45 @@ const onlyGuard = await convertDifficulty(source, { ...options, converterSetting
 assert.equal(/** @type {Record<string,unknown>[]} */ (onlyGuard.traces[0].events).filter((event) => /** @type {Record<string,unknown> | undefined} */ (event.repetition)?.kind === "repeated_punch_switched").length, 0, "punch percentage stays independent");
 const halfOptions = { ...options, converterSettings: { repeatedPunchSwitchChancePercent: 50, repeatedGuardReplaceChancePercent: 50 } };
 assert.equal((await convertDifficulty(source, halfOptions)).packageHash, (await convertDifficulty(source, halfOptions)).packageHash, "intermediate seeded chance is repeatable");
-console.log(`Boxing repetition zero identity, 100% ${switched.length} switches/${replaced.length} guard replacements, intermediate determinism and spacing passed.`);
+/** @param {number[][]} cells @param {string[]} hands */
+const makeSource = (cells, hands) => ({ colorNotes: cells.flatMap((group, index) => group.map((cell, offset) => ({ start: 1 + index * 2, hand: hands[index] === "guard" ? (offset === 0 ? "left" : "right") : hands[index], cell, direction: 8, sourceIndex: index * 2 + offset }))), bombNotes: [], obstacles: [], sliders: [], burstSliders: [] });
+/** @param {Awaited<ReturnType<typeof convertDifficulty>>} result */
+const boxingCharts = (result) => result.charts.filter((chart) => chart.mode === "boxing").map((chart) => ({ beats: /** @type {Record<string, unknown>[]} */ (chart.beats) }));
+for (const [family, cell] of /** @type {const} */ ([["straight", 5], ["hook", 1], ["uppercut", 9]])) {
+  for (const sourceHand of ["left", "right"]) {
+    const opposite = sourceHand === "left" ? "right" : "left";
+    const runSource = makeSource(Array.from({ length: 8 }, () => [cell]), Array(8).fill(sourceHand));
+    const untouched = await convertDifficulty(runSource, options);
+    for (const chance of [0, 50, 100]) {
+      const runOptions = { ...options, converterSettings: { repeatedPunchSwitchChancePercent: chance } };
+      const result = await convertDifficulty(runSource, runOptions);
+      assert.equal(result.packageHash, (await convertDifficulty(runSource, runOptions)).packageHash);
+      if (chance === 0) assert.equal(result.packageHash, untouched.packageHash);
+      // Stable source IDs are note-000, note-002, ...; 50% controls must include
+      // both chosen and unchanged eligible candidates, not just repeat a hash.
+      const expectedHands = chance === 0 ? Array(8).fill(sourceHand) : chance === 100 ? [sourceHand, ...Array(7).fill(opposite)] : [sourceHand, sourceHand, sourceHand, opposite, sourceHand, opposite, opposite, opposite];
+      assert.equal(boxingCharts(result).length, 2);
+      for (const chart of boxingCharts(result)) {
+        assert.deepEqual(chart.beats.map((beat) => beat.type), expectedHands.map((hand) => `${family}_${hand}`), `${family}/${sourceHand}/${chance}: actual scored identities, not family counts`);
+        assert.deepEqual(chart.beats.map((beat) => beat.sourceEventIds), boxingCharts(untouched)[0].beats.map((beat) => beat.sourceEventIds));
+      }
+      for (const trace of result.traces.slice(0, 2)) {
+        const events = /** @type {Record<string, unknown>[]} */ (trace.events);
+        assert.equal(events.filter((event) => event.action === "emit").length, 8);
+        for (const event of events.filter((event) => event.repetition)) {
+          const repetition = /** @type {Record<string, unknown>} */ (event.repetition);
+          assert.equal(repetition.sourceHand, sourceHand);
+          assert.equal(repetition.hand, opposite);
+          assert.equal(event.hand, opposite);
+          assert.equal(event.family, family, "hand switch never becomes a family switch");
+        }
+      }
+      assert.deepEqual(result.charts.find((chart) => chart.mode === "flow"), untouched.charts.find((chart) => chart.mode === "flow"));
+    }
+  }
+}
+// Same-family opposite source hands are not repeats. A family change and an
+// intervening guard reset source eligibility; no guard replacement is enabled.
+const boundaries = await convertDifficulty(makeSource([[5], [6], [2], [5, 6], [5], [5]], ["left", "right", "right", "guard", "left", "left"]), { ...options, converterSettings: { repeatedPunchSwitchChancePercent: 100 } });
+for (const chart of boxingCharts(boundaries)) assert.deepEqual(chart.beats.map((beat) => beat.type), ["straight_left", "straight_right", "hook_right", "guard", "straight_left", "straight_right"]);
+console.log(`Boxing repetition zero identity, 100% ${switched.length} switches/${replaced.length} guard replacements, all-family/source-hand 0/50/100 controls, boundaries, determinism and spacing passed.`);
