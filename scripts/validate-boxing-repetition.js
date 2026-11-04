@@ -40,7 +40,8 @@ assert.equal(switched[0].hand, "right");
 const switchedIds = switched.map((event) => /** @type {string[]} */ (event.sourceEventIds)[0]);
 assert.ok(switchedIds.includes("note-001"), "source left-left run flips the later emitted punch");
 const switchedOrDropped = /** @type {Record<string,unknown>[]} */ (hundred.traces[0].events).filter((event) => /** @type {string[]} */ (event.sourceEventIds).includes("note-002"));
-assert.equal(/** @type {Record<string,unknown>} */ (switchedOrDropped[0].repetition).kind, "repeated_punch_switched", "third source-left repeat still receives the independent seeded flip before optimizer eligibility");
+assert.equal(switchedOrDropped[0].hand, "left", "third source-left punch stays left after the emitted second punch switched right; LLL becomes LRL");
+assert.equal(switchedOrDropped[0].repetition, undefined, "do not flip the third punch back into a repeated emitted right hand");
 const ms = (beat) => Number(beat.start) * 500;
 const punches = beats.filter((beat) => /^(straight|hook|uppercut)_(left|right)$/u.test(String(beat.type)));
 for (let i = 1; i < punches.length; i += 1) assert.ok(ms(punches[i]) - ms(punches[i - 1]) >= 359.9999, "global punch gap remains");
@@ -71,7 +72,7 @@ for (const [family, cell] of /** @type {const} */ ([["straight", 5], ["hook", 1]
       if (chance === 0) assert.equal(result.packageHash, untouched.packageHash);
       // Stable source IDs are note-000, note-002, ...; 50% controls must include
       // both chosen and unchanged eligible candidates, not just repeat a hash.
-      const expectedHands = chance === 0 ? Array(8).fill(sourceHand) : chance === 100 ? [sourceHand, ...Array(7).fill(opposite)] : [sourceHand, sourceHand, sourceHand, opposite, sourceHand, opposite, opposite, opposite];
+      const expectedHands = chance === 0 ? Array(8).fill(sourceHand) : chance === 100 ? [sourceHand, opposite, sourceHand, opposite, sourceHand, opposite, sourceHand, opposite] : [sourceHand, sourceHand, sourceHand, opposite, sourceHand, opposite, sourceHand, opposite];
       assert.equal(boxingCharts(result).length, 2);
       for (const chart of boxingCharts(result)) {
         assert.deepEqual(chart.beats.map((beat) => beat.type), expectedHands.map((hand) => `${family}_${hand}`), `${family}/${sourceHand}/${chance}: actual scored identities, not family counts`);
@@ -92,8 +93,43 @@ for (const [family, cell] of /** @type {const} */ ([["straight", 5], ["hook", 1]
     }
   }
 }
-// Same-family opposite source hands are not repeats. A family change and an
-// intervening guard reset source eligibility; no guard replacement is enabled.
+// Assert the actual optimizer output, not a pre-optimizer alternation that
+// could be broken by dropped candidates. Both spacing modes must retain the
+// invariant, including repeats created by a previously switched source hand.
+for (const [family, cell] of /** @type {const} */ ([["straight", 5], ["hook", 1], ["uppercut", 9]])) {
+  for (const gap of [0, 1000]) {
+    const dense = { ...source, colorNotes: Array.from({ length: 24 }, (_,sourceIndex) => ({ start: 1 + sourceIndex * 0.3, hand: sourceIndex % 3 === 2 ? "right" : "left", cell, direction: 8, sourceIndex })) };
+    const result = await convertDifficulty(dense, { ...options, converterSettings: { repeatedPunchSwitchChancePercent: 100, sameHandPunchMinGapMs: gap } });
+    assert.equal((await validateAuthoredPackage(result.package)).valid, true);
+    for (const chart of boxingCharts(result)) {
+      assert.ok(chart.beats.length >= 3 && chart.beats.length < dense.colorNotes.length, "exercise real optimizer/spacing drops");
+      for (let index = 1; index < chart.beats.length; index++) {
+        const previous = chart.beats[index - 1], current = chart.beats[index];
+        assert.notEqual(current.type, previous.type, `${family}: final emitted same-family hands alternate despite drops`);
+        assert.ok(Number(current.start) * 500 - Number(previous.start) * 500 >= 359.9999);
+      }
+      for (const hand of ["left", "right"]) {
+        const handBeats = chart.beats.filter((beat) => beat.type === `${family}_${hand}`);
+        for (let index = 1; index < handBeats.length; index++) assert.ok((Number(handBeats[index].start) - Number(handBeats[index - 1].start)) * 500 >= gap - 0.0001);
+      }
+    }
+  }
+  const emergingRepeat = await convertDifficulty(makeSource([[cell], [cell], [cell]], ["left", "left", "right"]), { ...options, converterSettings: { repeatedPunchSwitchChancePercent: 100 } });
+  for (const chart of boxingCharts(emergingRepeat)) assert.deepEqual(chart.beats.map((beat) => beat.type), [`${family}_left`, `${family}_right`, `${family}_left`], "a source-right successor must not repeat the newly emitted right hand");
+}
+const droppedGuardSource = makeSource([[5], [5], [5, 6], [5]], ["left", "left", "guard", "left"]);
+droppedGuardSource.colorNotes.forEach((note) => { note.start = [1, 2, 2.5, 3][Math.floor(note.sourceIndex / 2)]; });
+const droppedGuard = await convertDifficulty(droppedGuardSource, { ...options, converterSettings: { repeatedPunchSwitchChancePercent: 100, sameHandPunchMinGapMs: 1000 } });
+for (const chart of boxingCharts(droppedGuard)) assert.deepEqual(chart.beats.map((beat) => beat.type), ["straight_left", "straight_right", "straight_left"], "a rejected guard must not reset the previous emitted punch");
+// Same-family opposite assigned hands are not repeats. A family change and an
+// emitted guard reset eligibility; no guard replacement is enabled.
 const boundaries = await convertDifficulty(makeSource([[5], [6], [2], [5, 6], [5], [5]], ["left", "right", "right", "guard", "left", "left"]), { ...options, converterSettings: { repeatedPunchSwitchChancePercent: 100 } });
 for (const chart of boxingCharts(boundaries)) assert.deepEqual(chart.beats.map((beat) => beat.type), ["straight_left", "straight_right", "hook_right", "guard", "straight_left", "straight_right"]);
-console.log(`Boxing repetition zero identity, 100% ${switched.length} switches/${replaced.length} guard replacements, all-family/source-hand 0/50/100 controls, boundaries, determinism and spacing passed.`);
+const resetSource = makeSource([[5], [5, 6], [5]], ["left", "guard", "left"]);
+for (const kneeStrikeChancePercent of [0, 100]) {
+  const reset = await convertDifficulty(resetSource, { ...options, converterSettings: { repeatedPunchSwitchChancePercent: 100, kneeStrikeChancePercent } });
+  const charts = boxingCharts(reset);
+  assert.deepEqual(charts[0].beats.map((beat) => beat.type), ["straight_left", "guard", "straight_left"], "emitted guard breaks an otherwise repeated same-family/hand run");
+  assert.deepEqual(charts[1].beats.map((beat) => beat.type), ["straight_left", kneeStrikeChancePercent ? "knee_left" : "guard", "straight_left"], "emitted knee also breaks the punch run");
+}
+console.log(`Boxing repetition zero identity, 100% ${switched.length} switches/${replaced.length} guard replacements, all-family/source-hand 0/50/100 controls, emitted/optimizer/guard/knee boundaries, determinism and spacing passed.`);

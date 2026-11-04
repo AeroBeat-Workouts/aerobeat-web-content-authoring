@@ -216,7 +216,7 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
     candidates.push({ kind: "punch", start, note, family, targetRow, sourceEventIds, stableId: sourceEventIds.join("+") });
   }
   candidates.sort(candidateOrder);
-  if (converterSettings.repeatedPunchSwitchChancePercent > 0 || converterSettings.repeatedGuardReplaceChancePercent > 0) await applyRepeatedBoxingCandidates(candidates, String(recipe.recipeId), converterSettings);
+  if (converterSettings.repeatedGuardReplaceChancePercent > 0) await applyRepeatedGuardCandidates(candidates, String(recipe.recipeId), converterSettings);
   if (kneeEnabled && Number(converterSettings.kneeStrikeChancePercent ?? 0) > 0) await applyKneeCandidates(candidates, String(recipe.recipeId), Number(converterSettings.kneeStrikeChancePercent));
   // Historical zero-gap selection (including its guard reservation) is byte-stable.
   // Positive gaps use chronological emitted-beat decisions below instead of an
@@ -226,7 +226,7 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
     ? { selected: new Map(), infeasible: new Map() }
     : selectSpacingOptimizedPunches(candidates, bpm, obstacleWindows, difficulty, converterSettings);
   const beats = [];
-  let lastPunchMs = -1e9; let previousHand = ""; let nextKneeHand = "left";
+  let lastPunchMs = -1e9; let previousHand = ""; let previousPunchFamily = ""; let nextKneeHand = "left";
   const lastHandBeatMs = { left: -1e9, right: -1e9 };
   const wristSubcell = { left: seedSubcell(5), right: seedSubcell(6) }; const wristBeat = { left: 0, right: 0 };
   const familyCounts = { straight: 0, hook: 0, uppercut: 0 };
@@ -250,6 +250,7 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
       const generatedEventId = await eventId(String(recipe.recipeId), String(candidate.stableId), `knee_${hand}`);
       const beat = { start, type: `knee_${hand}`, eventId: generatedEventId, sourceEventIds, spatialTarget: { targetCell, acceptedSubcells: accepted }, timingWindowMs, evidenceFreshnessMs: freshnessMs };
       beats.push(beat);
+      previousPunchFamily = "";
       nextKneeHand = hand === "left" ? "right" : "left";
       trace.push({ sourceEventIds, eventId: generatedEventId, start, action: "emit", kind: "knee", hand, sourcePair: cloneData(candidate.kneeSourcePair), target: cloneData(beat.spatialTarget) });
       continue;
@@ -263,14 +264,23 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
       const emitted = await emitGuard(candidate, wristSubcell, wristBeat, difficulty, String(recipe.recipeId), converterSettings);
       trace.push(emitted.trace);
       if (emitted.ok && emitted.beat) {
-        beats.push(emitted.beat); const target = emitted.beat.guardTarget;
+        beats.push(emitted.beat); previousPunchFamily = ""; const target = emitted.beat.guardTarget;
         wristSubcell.left = seedSubcell(Number(target.leftCell)); wristSubcell.right = seedSubcell(Number(target.rightCell)); wristBeat.left = start; wristBeat.right = start;
         if (positiveGap) { lastHandBeatMs.left = startMs; lastHandBeatMs.right = startMs; }
       }
       continue;
     }
     if (!positiveGap && !optimizer.selected.has(String(candidate.stableId))) { trace.push(dropTrace(candidate, optimizer.infeasible.get(String(candidate.stableId)) ?? "spacing_optimizer_rejected", { priorityOrder: optimizerPriority, ...(candidate.repetition ? { repetition: cloneData(candidate.repetition) } : {}) })); continue; }
-    const note = /** @type {DataRecord} */ (candidate.note); const hand = String(note.hand); const family = String(candidate.family);
+    const note = /** @type {DataRecord} */ (candidate.note); let hand = String(note.hand); const family = String(candidate.family);
+    // Switch against successful emitted neighbors, not original source neighbors:
+    // optimizer/spacing drops must not create a new unchecked repeat.
+    if (previousPunchFamily === family && previousHand === hand && await repetitionChosen(`${String(recipe.recipeId)}|punch-switch|${String(candidate.stableId)}`, converterSettings.repeatedPunchSwitchChancePercent)) {
+      const sourceHand = hand;
+      hand = hand === "left" ? "right" : "left";
+      candidate.note = { ...note, hand };
+      candidate.stableId = `${String(candidate.stableId)}|switch-${hand}`;
+      candidate.repetition = { kind: "repeated_punch_switched", .../** @type {DataRecord} */ (candidate.repetition ?? {}), sourceHand, hand, family };
+    }
     // 0.0.89 (Derrick) rule 1: no punch may be authored while a weave/squat is up.
     if (obstacleWindowActive(startMs)) { trace.push(dropTrace(candidate, "obstacle_window_active")); continue; }
     if (positiveGap) {
@@ -286,7 +296,7 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
     const type = `${family}_${hand}`; const generatedEventId = await eventId(String(recipe.recipeId), String(candidate.stableId), type);
     const beat = { start, type, eventId: generatedEventId, sourceEventIds: cloneData(candidate.sourceEventIds), spatialTarget: spatial, timingWindowMs, evidenceFreshnessMs: freshnessMs };
     if (modifiers.includes("any_punch")) Object.assign(beat, { modifier: "any_punch" }); else if (modifiers.includes("cross_body")) Object.assign(beat, { modifier: "cross_body" });
-    beats.push(beat); lastPunchMs = startMs; if (positiveGap) { lastHandBeatMs[/** @type {"left" | "right"} */ (hand)] = startMs; optimizer.selected.set(String(candidate.stableId), true); } previousHand = hand; familyCounts[/** @type {"straight" | "hook" | "uppercut"} */ (family)] += 1; wristSubcell[/** @type {"left" | "right"} */ (hand)] = seedSubcell(spatial.targetCell); wristBeat[/** @type {"left" | "right"} */ (hand)] = start;
+    beats.push(beat); lastPunchMs = startMs; if (positiveGap) { lastHandBeatMs[/** @type {"left" | "right"} */ (hand)] = startMs; optimizer.selected.set(String(candidate.stableId), true); } previousHand = hand; previousPunchFamily = family; familyCounts[/** @type {"straight" | "hook" | "uppercut"} */ (family)] += 1; wristSubcell[/** @type {"left" | "right"} */ (hand)] = seedSubcell(spatial.targetCell); wristBeat[/** @type {"left" | "right"} */ (hand)] = start;
     trace.push({ sourceEventIds: beat.sourceEventIds, eventId: generatedEventId, start, action: "emit", kind: "punch", family, hand, sourceDirection: Number(note.direction ?? 8), generatedDirection: spatial.entryDirection ?? "semantic_straight", target: cloneData(spatial), ...(candidate.repetition ? { repetition: cloneData(candidate.repetition) } : {}) });
   }
   for (const mergedWindow of resolvedObstacleWindows) {
@@ -326,16 +336,13 @@ async function repetitionChosen(identity, chance) {
   return Number.parseInt(digest.slice(7, 15), 16) / 0x100000000 < chance / 100;
 }
 
-/** Reassign candidate identity and hand before the optimizer, preserving source notes and zero-percent paths. @param {DataRecord[]} candidates @param {string} recipeIdValue @param {{repeatedPunchSwitchChancePercent:number,repeatedGuardReplaceChancePercent:number}} settings */
-async function applyRepeatedBoxingCandidates(candidates, recipeIdValue, settings) {
-  let previousWasPunch = false;
+/** Replace repeated source guards before the optimizer, preserving source notes and zero-percent paths. @param {DataRecord[]} candidates @param {string} recipeIdValue @param {{repeatedGuardReplaceChancePercent:number}} settings */
+async function applyRepeatedGuardCandidates(candidates, recipeIdValue, settings) {
   let previousWasGuard = false;
-  let previousSourceHand = ""; let previousSourceFamily = "";
   for (const candidate of candidates) {
     if (candidate.kind === "guard") {
       const repeated = previousWasGuard;
       previousWasGuard = true;
-      previousWasPunch = false; previousSourceHand = ""; previousSourceFamily = "";
       if (!repeated || !await repetitionChosen(`${recipeIdValue}|guard|${String(candidate.stableId)}`, settings.repeatedGuardReplaceChancePercent)) continue;
       const notes = /** @type {DataRecord[]} */ (candidate.notes);
       const sourceLeft = noteForHand(notes, "left"), sourceRight = noteForHand(notes, "right");
@@ -354,17 +361,6 @@ async function applyRepeatedBoxingCandidates(candidates, recipeIdValue, settings
       continue;
     }
     previousWasGuard = false;
-    if (candidate.kind !== "punch") continue;
-    const note = /** @type {DataRecord} */ (candidate.note);
-    const sourceHand = String(note.hand);
-    const family = String(candidate.family);
-    if (previousWasPunch && previousSourceFamily === family && previousSourceHand === sourceHand && await repetitionChosen(`${recipeIdValue}|punch-switch|${String(candidate.stableId)}`, settings.repeatedPunchSwitchChancePercent)) {
-      const hand = sourceHand === "left" ? "right" : "left";
-      candidate.note = { ...note, hand };
-      candidate.stableId = `${String(candidate.stableId)}|switch-${hand}`;
-      candidate.repetition = { kind: "repeated_punch_switched", sourceHand, hand, family };
-    }
-    previousWasPunch = true; previousSourceHand = sourceHand; previousSourceFamily = family;
   }
 }
 

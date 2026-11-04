@@ -1,55 +1,53 @@
-# Boxing repeated-punch hand investigation
+# Fix repeated Boxing punch hands
 
-Status: approved bounded investigation; source behavior unchanged pending parent review.
-Owner: delegated coder. Bead: assembly `aerobeat-web-assembly-5fgy` (claimed).
+Status: correction implemented; validation complete with local-fixture gaps; parent review pending.
+Owner: delegated coder. Bead: assembly `aerobeat-web-assembly-5fgy` (in progress for parent integration).
 Parent: `../aerobeat-web-assembly/.plans/2026-11-04-playtest-bug-batch.md`.
 
-## Decision and next check
+## Decision
 
-Do not redesign hand switching into family switching or emitted-hand alternation. The existing converter and regression explicitly use consecutive **source** family/hand identities. Add normal regression coverage for all families and controls, run normal suites, and commit without pushing. Parent owns native setting propagation, signed acceptance and publication.
+At100, consecutive emitted punches of one family must alternate hands. Preserve straight/hook/uppercut families, zero-setting identity, and all spacing/safety gates. Parent explicitly approved this bounded correction after reviewing the initial source-only interpretation. No explicit prior human decision requiring original-source-only comparison was found. Parent owns native setting propagation, signed acceptance and publication. Commit on current main; do not push before review.
 
-## Diagnosis before edits
+## Diagnosis before source edit
 
-- Observed report: at 100%, straight/hook/uppercut types still repeat. Direct converter reproduction also emits repeated hands in long source runs: eight source-left punches yield `L,R,R,R,R,R,R,R` in both Boxing variants for each family.
-- Expected contract: README says repeated same-family/same-hand punches are deterministically reassigned. Existing test explicitly requires the third source-left candidate to receive its own independent flip. This is source-repeat conversion, not a guarantee that emitted hands alternate or families differ.
-- Execution path: service `normalizeRequestOptions` validates the integer percentage; worker protocol accepts/preserves it; converter defaults it to zero, then `generateEvents` calls `applyRepeatedBoxingCandidates` before spacing selection. That function compares original adjacent source family/hand, flips the later source hand, and updates its comparison state from the original hand. Emission uses the changed note hand in beat type, target, event ID and trace. Cached reprocess retains the stored percentage when omitted.
-- Most likely explanation: repeating family alone is expected; repeated emitted hands in a long source run are also an explicit consequence of independent source-hand flips. At 100%, `LL` becomes `LR`, but `LLL` becomes `LRR`. No setting loss or family-specific converter failure is demonstrated here.
-- Alternatives: native UI/import may fail to pass the selected value (parent checks); athlete may intend emitted-hand alternation (requires clarification); optimizer drops may introduce new neighboring repeats (existing spacing rules still apply). None warrants a speculative converter change.
-- Prior fixes: none attempted. Existing normal test already locks independent third-candidate flipping.
-- Unknowns: exact reported map/run and intended source-versus-emitted repeat meaning; installed native propagation. Parent must check actual import/reimport and clarify semantics before choosing a behavior change.
-- Minimal reproduction: eight left notes at source cells 5 (straight), 1 (hook), or 9 (uppercut), two beats apart at 120 BPM; set switch chance 100, leave other options at defaults.
-- Proposed verification: exact scored beat types and trace source/assigned hands across both variants at 0/50/100, mirrored right input, nonrepeat/family/guard boundaries, deterministic hashes and existing spacing controls.
-- Recommended fix: none demonstrated against the established source-repeat contract. Clarify docs and strengthen normal coverage; do not silently reinterpret the setting.
+- Exact observed failure: eight source-left punches produce `LRRRRRRR` at100 for straight(cell5), hook(cell1), uppercut(cell9), in both Boxing variants. Thus final same-family/same-hand repetitions remain.
+- Expected: same-family hand switching at100 yields `LRLRLRLR`, not different punch families.
+- Execution path: service validates/clones the percentage, worker protocol accepts it, converter defaults to0. Former `applyRepeatedBoxingCandidates` compared original source family/hand before optimizer selection, independently flipped each later source hand, then recorded the original hand for the next comparison. Emission used the flipped hand in beat type/target/trace. Cached reprocess retains omitted stored percentages.
+- Root cause: comparison state did not follow assigned/emitted hands. `LLL -> LRR`; also optimizer drops could create unchecked emitted neighbors. The old test explicitly asserting independent third-source flipping codified this bug, not a prior human contract.
+- Alternatives/unknowns: native UI/import setting loss may independently exist; parent checks actual propagation and the reported map. Repeating family alone is not the defect. No family redesign is authorized.
+- Previous approach: initial commit527ad9e documented original-source behavior without changing it. Parent correctly rejected that interpretation; this correction supersedes its README and assertions. No earlier production fix was attempted.
+- Minimal reproduction: three left notes of one family, widely spaced at120 BPM, switch chance100: formerly LRR, now LRL.
+- Verification: assert final scored beat identities after optimizer selection/drops, not just switch trace counts. Cover all families/source hands,0/50/100, emitted/rejected guards, unchanged Flow/lineage and spacing.
+- Smallest fix: move seeded hand-switch choice into chronological emission after selection. Compare with previous successfully emitted punch family/hand. Update state only when emitting; emitted guards/knees reset the run. Keep guard replacement as its existing pre-optimizer pass.
 
-Debugging record:
 ```text
-Problem: Reported 100% switch still repeats.
-Observed symptom: Family preserved; eight source-left notes emit LRRRRRRR.
-Root cause: Independent source-hand flips, not emitted-hand alternation.
-Evidence: applyRepeatedBoxingCandidates and existing third-repeat assertion; direct converter runs.
-Failed approaches: None.
-Corrective action: No converter semantics change; explicit docs and family/control coverage.
-Verification test: scripts/validate-boxing-repetition.js in normal unit gate.
-Related files/components: service.js, worker-protocol.js, converter.js, repetition tests.
-Remaining uncertainty: User intent, actual native propagation and reported map.
+Problem:100% switch leaves repeated Boxing hands.
+Observed symptom:LLL -> LRR across all three families.
+Root cause:Original-source comparison state plus pre-optimizer reassignment.
+Evidence:Direct converter runs, old source/test, final scored beat assertions.
+Failed approaches:Initial source-only interpretation; superseded by parent review.
+Corrective action:Compare previous emitted family/hand at emission, preserve family.
+Verification test:scripts/validate-boxing-repetition.js in normal unit gate.
+Related components:converter.js, service.js, worker-protocol.js.
+Remaining uncertainty:Native propagation and signed game acceptance belong to parent.
 ```
 
-## Tasks and results
+## Completed work
 
-1. Complete: trace source/assigned hand identities and reproduce all three families at 0/50/100.
-2. Complete: normal regression covers each family, mirrored source hands, both Boxing variants, exact 0/50/100 scored types, trace assigned/source hands, deterministic hashes, unchanged Flow/lineage, and hand/family/guard boundaries. Existing global and same-hand spacing assertions remain green. README states the actual source-repeat behavior.
-3. Complete: validation below; commit current main for parent review, no push. Bead stays in progress for parent integration/intent disposition.
+1. Reproduced and traced source setting/assigned hands; recorded corrected diagnosis before source edit.
+2. Fixed emission decision and replaced old independent-source-flip assertion. This strengthens the intended final-output gate, not weakens it. Tests cover both Boxing variants and mirrored source hands; exact scored types/trace hands; hash determinism; Flow and lineage identity; family/guard boundaries; global/same-hand gaps.
+3. Updated README. No UI, Assembly/index, collision, schema or broad-refactor change.
+4. Ran checks below; commit without push for parent review. Bead remains in progress for parent integration.
 
-### Validation and limits
+## Case outputs and validation
 
-- `npm run check`: PASS, all six checks.
-- Expanded `validate-boxing-repetition.js`: PASS. Stable even source IDs (0,2,...14) pin left output `LLLLLLLL` at0, `LLLRLRRR` at50, `LRRRRRRR` at100; mirrored source-right controls invert each hand. All three families and both variants match. Sequential IDs (0..7) in the initial direct reproduction give `LRLRLLRR` at50; random choice deliberately depends on source identity.
-- `npm test`: NOT green. Unit commands through atomic batch service pass, including repetition and cached reprocess; collection reimport then fails because local `/tmp/aerobeat-54510-f5c04797fe0831741adec66ce5386971153919d4.zip` is absent. No test skipped or threshold weakened. Remaining four unit scripts were run separately and PASS.
-- `npm run test:security`: PASS.
-- `npm run test:real`: NOT green. Real 4858 Expert conversion/export passes, then missing local 3D44B archive fails. No download or fixture substitution attempted.
-- `npm run test:browser`: PASS, Chromium secure/insecure Window and module Worker hashing/conversion/persistence, protocol seams and DB8 callback bounds. This is owning-package browser coverage, not native UI propagation or signed game acceptance.
-- Two test-development corrections: corrected the pinned 50% even-source-ID expectation from observed output, then added explicit beat-array typing to satisfy checkJs. No production fix attempted.
+For eight source-left notes with stable even source IDs0,2,...14, each family and both variants:0=`LLLLLLLL`;50=`LLLRLRLR`;100=`LRLRLRLR`. Mirrored source-right cases invert every hand. `LLL` and `LLR` both become `LRL` at100. Dense24-note mixed-hand fixtures force actual optimizer/spacing drops at same-hand gaps0/1000: every emitted adjacent pair remains alternating, global gap>=360ms and configured same-hand gap remain enforced. Rejected guard does not reset emitted state; emitted guard does.
 
-Next: parent reviews the evidence and checks native import setting propagation; clarify whether source flips or emitted alternation is desired before changing converter behavior.
+- `npm run check`: PASS (all six checks).
+- Focused repetition regression: PASS.
+- `npm run test:unit`: NOT green. All commands through atomic batch service PASS, including repetition, cached reprocess and unchanged historical hashes. Collection reimport then fails on absent local `/tmp/aerobeat-54510-f5c04797fe0831741adec66ce5386971153919d4.zip`. Remaining four unit scripts run separately PASS.
+- `npm run test:security`: PASS after source correction.
+- `npm run test:browser`: PASS after source correction, real Chromium secure/insecure Window/module Worker conversion/persistence and DB8 callback bounds. Not native UI or signed game acceptance.
+- Earlier `npm run test:real` passed real4858 Expert then failed absent3D44B archive. No archive substitution/download or gate weakening. Same fixture gap remains; no full-real-suite claim.
 
-No UI, Assembly/index, collision, schema or broad-refactor change. No installed acceptance claim.
+Resume: parent reviews commits and checks native import propagation, integrates corrected source, supplies missing fixtures if a fully green normal gate is required, then performs signed acceptance/publication. Existing stored bytes are not rewritten automatically; reimport/reprocess is required.
