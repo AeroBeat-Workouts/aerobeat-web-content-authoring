@@ -141,10 +141,12 @@ const result = bundlePath ? await page.evaluate(async (encoderMode) => {
     const res = await fetch("/encode", { method: "POST", body: interleaved, headers: { "x-sample-rate": String(pcm.sampleRate), "x-channels": String(pcm.channels.length), "x-quality": String(quality) } });
     return new Uint8Array(await res.arrayBuffer());
   };
+  /** @type {import("../src/generated-assembly.js").VorbisEncoder} */
   let encoder = encodeVorbis;
   if (encoderMode === "wasm") {
-    const { createFfmpegWasmVorbisEncoder } = await import("/src/ffmpeg-wasm-encoder.js");
-    const { FFmpeg } = await import("@ffmpeg/ffmpeg");
+    const encPath = "/src/ffmpeg-wasm-encoder.js", ffPath = "@ffmpeg/ffmpeg";
+    const { createFfmpegWasmVorbisEncoder } = /** @type {typeof import("../src/ffmpeg-wasm-encoder.js")} */ (await import(encPath));
+    const { FFmpeg } = /** @type {{FFmpeg: new () => import("../src/ffmpeg-wasm-encoder.js").FFmpegLike}} */ (await import(ffPath));
     encoder = createFfmpegWasmVorbisEncoder({ createFFmpeg: () => new FFmpeg(),
       coreURL: "/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.js", wasmURL: "/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm" });
   }
@@ -175,10 +177,12 @@ const result = bundlePath ? await page.evaluate(async (encoderMode) => {
     return new Uint8Array(await res.arrayBuffer());
   };
 
+  /** @type {import("../src/generated-assembly.js").VorbisEncoder} */
   let encoder = encodeVorbis;
   if (encoderMode === "wasm") {
-    const { createFfmpegWasmVorbisEncoder } = await import("/src/ffmpeg-wasm-encoder.js");
-    const { FFmpeg } = await import("@ffmpeg/ffmpeg");
+    const encPath = "/src/ffmpeg-wasm-encoder.js", ffPath = "@ffmpeg/ffmpeg";
+    const { createFfmpegWasmVorbisEncoder } = /** @type {typeof import("../src/ffmpeg-wasm-encoder.js")} */ (await import(encPath));
+    const { FFmpeg } = /** @type {{FFmpeg: new () => import("../src/ffmpeg-wasm-encoder.js").FFmpegLike}} */ (await import(ffPath));
     encoder = createFfmpegWasmVorbisEncoder({ createFFmpeg: () => new FFmpeg(),
       coreURL: "/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.js", wasmURL: "/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm" });
   }
