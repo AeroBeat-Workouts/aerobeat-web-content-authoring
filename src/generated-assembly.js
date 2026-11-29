@@ -17,6 +17,9 @@
 
 import { unzipSync, zipSync } from "fflate";
 import { sha256Hex } from "@aerobeat/web-hash";
+import { prefixedSha256 } from "./canonical.js";
+import { validateAuthoredPackage } from "./validator.js";
+import { exportAuthoredPackage } from "./export.js";
 
 export const generatedAudioManifestSchema = "aerobeat/generated-audio-manifest";
 export const generatedAudioManifestEntry = "aerobeat-generation.json";
@@ -163,4 +166,58 @@ export async function assembleGeneratedPackage({ chartsZip, audio, decode, encod
   }
   out[manifest.songFilename] = song;
   return { packageZip: zipSync(out, { level: 6 }), manifest };
+}
+
+/**
+ * @typedef {Readonly<{schema: string, version: number, songFilename: string, audioManifest: unknown, packages: ReadonlyArray<{difficulty: string, packageId: string, packageHash: string, package: Record<string, unknown>}>}>} ConvertedBundle
+ */
+
+/**
+ * Prepare the song for a converted bundle: verify the athlete's audio against the
+ * manifest, then replay bsgen's edits. Shared by every difficulty in the bundle.
+ *
+ * @param {{bundle: ConvertedBundle, audio: Uint8Array, decode?: AudioDecoder, encodeVorbis?: VorbisEncoder}} input
+ * @returns {Promise<{song: Uint8Array, manifest: GeneratedAudioManifest}>}
+ */
+export async function renderGeneratedSong({ bundle, audio, decode, encodeVorbis }) {
+  const manifest = validateGeneratedAudioManifest(bundle.audioManifest);
+  await verifyGeneratedAudio(manifest, audio, decode);
+  if (!manifest.edits.leadSeconds && !manifest.edits.gainDb && isOggVorbis(audio)) return { song: audio, manifest };
+  if (!decode || !encodeVorbis) {
+    throw new GeneratedAssemblyError("encoder_required", "these charts need edited audio; supply decode and encodeVorbis");
+  }
+  const edited = applyGeneratedAudioEdits(await decode(audio), manifest.edits);
+  return { song: await encodeVorbis(edited, { quality: manifest.encode.quality }), manifest };
+}
+
+/**
+ * Build AEROPKG1 packages (one per difficulty) from a server-converted bundle and the
+ * already-rendered song. Attaches `song.audio`, re-validates with AeroBeat's own
+ * validator, and exports. No Beat Saber parsing and no conversion on the client.
+ *
+ * @param {{bundle: ConvertedBundle, song: Uint8Array}} input
+ * @returns {Promise<Array<{difficulty: string, fileName: string, bytes: Uint8Array, packageHash: string}>>}
+ */
+export async function exportConvertedPackages({ bundle, song }) {
+  if (!bundle || bundle.schema !== "aerobeat/generated-converted-charts" || bundle.version !== 1 || !Array.isArray(bundle.packages)) {
+    throw new GeneratedAssemblyError("unsupported_format", "not a supported converted chart bundle");
+  }
+  const name = bundle.songFilename;
+  if (typeof name !== "string" || !name || name.includes("/") || name.includes("\\")) {
+    throw new GeneratedAssemblyError("invalid_request", "bundle songFilename is invalid");
+  }
+  const contentHash = await prefixedSha256(song);
+  const out = [];
+  for (const entry of bundle.packages) {
+    const pkg = /** @type {Record<string, unknown>} */ (JSON.parse(JSON.stringify(entry.package)));
+    const songRecord = /** @type {Record<string, unknown>} */ (pkg.song);
+    pkg.song = { ...songRecord, audio: { filePath: name, contentHash } };
+    const validation = await validateAuthoredPackage(pkg);
+    if (!validation.valid || !validation.packageHash) {
+      throw new GeneratedAssemblyError("invalid_request", `converted ${entry.difficulty} failed validation: ${validation.issues.map((i) => i.code).join(", ")}`);
+    }
+    const exported = await exportAuthoredPackage({ package: pkg, packageHash: validation.packageHash, assets: [{ path: name, bytes: song }] });
+    out.push({ difficulty: entry.difficulty, fileName: exported.fileName, bytes: exported.bytes, packageHash: validation.packageHash });
+  }
+  return out;
 }

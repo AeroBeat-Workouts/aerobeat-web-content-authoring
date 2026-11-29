@@ -50,10 +50,16 @@ function syntheticFixture() {
   return { chartsPath, audio, lead: 1.5, synthetic: true };
 }
 
-const fixture = process.env.ASSEMBLY_CHARTS_ZIP && process.env.ASSEMBLY_AUDIO
+const fixture = process.env.ASSEMBLY_BUNDLE && process.env.ASSEMBLY_AUDIO
+  ? { chartsPath: "", audio: process.env.ASSEMBLY_AUDIO, lead: null, synthetic: false }
+  : process.env.ASSEMBLY_CHARTS_ZIP && process.env.ASSEMBLY_AUDIO
   ? { chartsPath: process.env.ASSEMBLY_CHARTS_ZIP, audio: process.env.ASSEMBLY_AUDIO, lead: null, synthetic: false }
   : syntheticFixture();
 const outPath = process.env.ASSEMBLY_OUT ?? join(work, "assembled.zip");
+// Converted bundle mode: ASSEMBLY_BUNDLE (JSON from the service) + ASSEMBLY_AUDIO ->
+// AEROPKG1 files written to ASSEMBLY_OUT_DIR. This is the standard path.
+const bundlePath = process.env.ASSEMBLY_BUNDLE ?? null;
+const outDir = process.env.ASSEMBLY_OUT_DIR ?? join(work, "aeropkg");
 
 /** @param {string} path */
 const statSafe = (path) => { try { return statSync(path).isFile(); } catch { return false; } };
@@ -64,7 +70,12 @@ const server = createServer((request, response) => {
   const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
   if (pathname === "/") {
     response.writeHead(200, { "content-type": "text/html" });
-    response.end(`<!doctype html><script type="importmap">{"imports":{"fflate":"/node_modules/fflate/esm/browser.js","@aerobeat/web-hash":"/node_modules/@aerobeat/web-hash/src/index.js"}}</script><body>assembly</body>`);
+    response.end(`<!doctype html><script type="importmap">{"imports":{"fflate":"/node_modules/fflate/esm/browser.js","@aerobeat/web-hash":"/node_modules/@aerobeat/web-hash/src/index.js","@aerobeat/web-contracts/obstacle-contracts":"/node_modules/@aerobeat/web-contracts/src/obstacle-contracts.js","@aerobeat/web-contracts/note-palette-contracts":"/node_modules/@aerobeat/web-contracts/src/note-palette-contracts.js"}}</script><body>assembly</body>`);
+    return;
+  }
+  if (pathname === "/fixture/bundle.json" && bundlePath) {
+    response.writeHead(200, { "content-type": "application/json" });
+    createReadStream(bundlePath).pipe(response);
     return;
   }
   if (pathname === "/fixture/charts.zip" || pathname === "/fixture/audio") {
@@ -107,7 +118,30 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 await page.goto(base);
 
-const result = await page.evaluate(async () => {
+const result = bundlePath ? await page.evaluate(async () => {
+  const modulePath = "/src/generated-assembly.js";
+  const { renderGeneratedSong, exportConvertedPackages } = /** @type {typeof import("../src/generated-assembly.js")} */ (await import(modulePath));
+  const bundle = await (await fetch("/fixture/bundle.json")).json();
+  const audio = new Uint8Array(await (await fetch("/fixture/audio")).arrayBuffer());
+  const decode = async (/** @type {Uint8Array} */ bytes) => {
+    const ctx = new OfflineAudioContext(2, 1, 44100);
+    const buf = await ctx.decodeAudioData(bytes.slice().buffer);
+    const channels = [];
+    for (let c = 0; c < buf.numberOfChannels; c += 1) channels.push(buf.getChannelData(c).slice());
+    return { sampleRate: buf.sampleRate, channels };
+  };
+  const encodeVorbis = async (/** @type {{sampleRate: number, channels: Float32Array[]}} */ pcm, /** @type {{quality: number}} */ { quality }) => {
+    const frames = pcm.channels[0].length;
+    const interleaved = new Float32Array(frames * pcm.channels.length);
+    for (let i = 0; i < frames; i += 1) for (let c = 0; c < pcm.channels.length; c += 1) interleaved[i * pcm.channels.length + c] = pcm.channels[c][i];
+    const res = await fetch("/encode", { method: "POST", body: interleaved, headers: { "x-sample-rate": String(pcm.sampleRate), "x-channels": String(pcm.channels.length), "x-quality": String(quality) } });
+    return new Uint8Array(await res.arrayBuffer());
+  };
+  const { song } = await renderGeneratedSong({ bundle, audio, decode, encodeVorbis });
+  const files = await exportConvertedPackages({ bundle, song });
+  const b64 = (/** @type {Uint8Array} */ u) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+  return { aeropkgs: files.map((f) => ({ name: f.fileName, difficulty: f.difficulty, data: b64(f.bytes) })) };
+}) : await page.evaluate(async () => {
   const modulePath = "/src/generated-assembly.js";
   const { assembleGeneratedPackage } = /** @type {typeof import("../src/generated-assembly.js")} */ (await import(modulePath));
   const fetchBytes = async (/** @type {string} */ url) => new Uint8Array(await (await fetch(url)).arrayBuffer());
@@ -138,17 +172,26 @@ const result = await page.evaluate(async () => {
 await browser.close();
 server.close();
 assert.deepEqual(errors, [], "page must not raise errors");
+if (bundlePath) {
+  const { mkdirSync: mk } = await import("node:fs");
+  mk(outDir, { recursive: true });
+  const r = /** @type {{aeropkgs: {name: string, difficulty: string, data: string}[]}} */ (/** @type {unknown} */ (result));
+  for (const f of r.aeropkgs) writeFileSync(join(outDir, f.name), Buffer.from(f.data, "base64"));
+  console.log(`Converted-bundle browser assembly passed (${r.aeropkgs.map((f) => f.difficulty).join(", ")}) -> ${outDir}`);
+  process.exit(0);
+}
 
-const zip = Buffer.from(result.zip, "base64");
+const zipResult = /** @type {{zip: string, songFilename: string}} */ (/** @type {unknown} */ (result));
+const zip = Buffer.from(zipResult.zip, "base64");
 writeFileSync(outPath, zip);
 const names = execFileSync("unzip", ["-Z1", outPath], { encoding: "utf8" }).trim().split("\n");
-assert.ok(names.includes(result.songFilename), "assembled package carries the song");
+assert.ok(names.includes(zipResult.songFilename), "assembled package carries the song");
 for (const name of names) assert.ok(!name.includes("/"), `${name} must be at the archive root`);
 
 if (fixture.synthetic) {
   mkdirSync(join(work, "check"), { recursive: true });
   const song = join(work, "check", "song.ogg");
-  writeFileSync(song, execFileSync("unzip", ["-p", outPath, result.songFilename], { maxBuffer: 1 << 28 }));
+  writeFileSync(song, execFileSync("unzip", ["-p", outPath, zipResult.songFilename], { maxBuffer: 1 << 28 }));
   const dur = (/** @type {string} */ f) => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }));
   const delta = dur(song) - dur(fixture.audio);
   assert.ok(Math.abs(delta - /** @type {number} */ (fixture.lead)) < 0.05, `browser lead-in must be ${fixture.lead}s, got ${delta.toFixed(3)}s`);

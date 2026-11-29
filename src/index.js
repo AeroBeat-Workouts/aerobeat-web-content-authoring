@@ -61,4 +61,4 @@ export function createAeroWebContentAuthoringServiceDescriptor() {
     })
   });
 }
-export { applyGeneratedAudioEdits, assembleGeneratedPackage, GeneratedAssemblyError, generatedAudioManifestEntry, generatedAudioManifestSchema, readGeneratedAudioManifest, validateGeneratedAudioManifest, verifyGeneratedAudio } from "./generated-assembly.js";
+export { applyGeneratedAudioEdits, assembleGeneratedPackage, exportConvertedPackages, renderGeneratedSong, GeneratedAssemblyError, generatedAudioManifestEntry, generatedAudioManifestSchema, readGeneratedAudioManifest, validateGeneratedAudioManifest, verifyGeneratedAudio } from "./generated-assembly.js";
