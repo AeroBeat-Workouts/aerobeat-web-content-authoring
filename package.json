@@ -28,7 +28,7 @@
     "test:security": "node scripts/validate-security-audit.js",
     "test:real": "node scripts/validate-real-map-conversion.js",
     "test:catalyst": "node scripts/validate-catalyst-standard-batch.js",
-    "test:browser": "node scripts/validate-browser-authoring.js && node scripts/validate-browser-indexeddb-callback-bounds.js && node scripts/validate-generated-assembly-browser.js",
+    "test:browser": "node scripts/validate-browser-authoring.js && node scripts/validate-browser-indexeddb-callback-bounds.js && node scripts/validate-generated-assembly-browser.js && ASSEMBLY_ENCODER=wasm node scripts/validate-generated-assembly-browser.js",
     "demo": "npm --prefix .testbed run demo",
     "testbed:serve": "npm --prefix .testbed run serve",
     "testbed:link-self": "node scripts/link-testbed-self.js"
@@ -36,6 +36,8 @@
   "devDependencies": {
     "@aerobeat/web-content": "file:../aerobeat-web-content",
     "@aerobeat/web-vendor-beatsaver": "file:../aerobeat-web-vendor-beatsaver",
+    "@ffmpeg/core": "^0.12.10",
+    "@ffmpeg/ffmpeg": "^0.12.15",
     "@types/node": "^22.20.1",
     "fake-indexeddb": "^6.2.2",
     "playwright": "^1.46.1",

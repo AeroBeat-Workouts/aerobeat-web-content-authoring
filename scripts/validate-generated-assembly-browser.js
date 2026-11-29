@@ -59,18 +59,21 @@ const outPath = process.env.ASSEMBLY_OUT ?? join(work, "assembled.zip");
 // Converted bundle mode: ASSEMBLY_BUNDLE (JSON from the service) + ASSEMBLY_AUDIO ->
 // AEROPKG1 files written to ASSEMBLY_OUT_DIR. This is the standard path.
 const bundlePath = process.env.ASSEMBLY_BUNDLE ?? null;
+// ASSEMBLY_ENCODER=wasm: encode in the page with ffmpeg.wasm (the shipping path).
+// Default "node" hands PCM back to native ffmpeg (fast, for CI).
+const encoderMode = process.env.ASSEMBLY_ENCODER === "wasm" ? "wasm" : "node";
 const outDir = process.env.ASSEMBLY_OUT_DIR ?? join(work, "aeropkg");
 
 /** @param {string} path */
 const statSafe = (path) => { try { return statSync(path).isFile(); } catch { return false; } };
 /** @param {string} path */
-const contentType = (path) => ({ ".js": "text/javascript", ".mjs": "text/javascript", ".html": "text/html" })[extname(path)] ?? "application/octet-stream";
+const contentType = (path) => ({ ".js": "text/javascript", ".mjs": "text/javascript", ".html": "text/html", ".wasm": "application/wasm" })[extname(path)] ?? "application/octet-stream";
 
 const server = createServer((request, response) => {
   const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
   if (pathname === "/") {
     response.writeHead(200, { "content-type": "text/html" });
-    response.end(`<!doctype html><script type="importmap">{"imports":{"fflate":"/node_modules/fflate/esm/browser.js","@aerobeat/web-hash":"/node_modules/@aerobeat/web-hash/src/index.js","@aerobeat/web-contracts/obstacle-contracts":"/node_modules/@aerobeat/web-contracts/src/obstacle-contracts.js","@aerobeat/web-contracts/note-palette-contracts":"/node_modules/@aerobeat/web-contracts/src/note-palette-contracts.js"}}</script><body>assembly</body>`);
+    response.end(`<!doctype html><script type="importmap">{"imports":{"fflate":"/node_modules/fflate/esm/browser.js","@aerobeat/web-hash":"/node_modules/@aerobeat/web-hash/src/index.js","@aerobeat/web-contracts/obstacle-contracts":"/node_modules/@aerobeat/web-contracts/src/obstacle-contracts.js","@aerobeat/web-contracts/note-palette-contracts":"/node_modules/@aerobeat/web-contracts/src/note-palette-contracts.js","@ffmpeg/ffmpeg":"/node_modules/@ffmpeg/ffmpeg/dist/esm/index.js"}}</script><body>assembly</body>`);
     return;
   }
   if (pathname === "/fixture/bundle.json" && bundlePath) {
@@ -84,6 +87,7 @@ const server = createServer((request, response) => {
     return;
   }
   if (pathname === "/encode" && request.method === "POST") {
+    if (encoderMode === "wasm") { response.writeHead(500).end("node encoder must not be used in wasm mode"); return; }
     /** @type {Buffer[]} */
     const chunks = [];
     request.on("data", (c) => chunks.push(c));
@@ -118,7 +122,7 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 await page.goto(base);
 
-const result = bundlePath ? await page.evaluate(async () => {
+const result = bundlePath ? await page.evaluate(async (encoderMode) => {
   const modulePath = "/src/generated-assembly.js";
   const { renderGeneratedSong, exportConvertedPackages } = /** @type {typeof import("../src/generated-assembly.js")} */ (await import(modulePath));
   const bundle = await (await fetch("/fixture/bundle.json")).json();
@@ -137,11 +141,18 @@ const result = bundlePath ? await page.evaluate(async () => {
     const res = await fetch("/encode", { method: "POST", body: interleaved, headers: { "x-sample-rate": String(pcm.sampleRate), "x-channels": String(pcm.channels.length), "x-quality": String(quality) } });
     return new Uint8Array(await res.arrayBuffer());
   };
-  const { song } = await renderGeneratedSong({ bundle, audio, decode, encodeVorbis });
+  let encoder = encodeVorbis;
+  if (encoderMode === "wasm") {
+    const { createFfmpegWasmVorbisEncoder } = await import("/src/ffmpeg-wasm-encoder.js");
+    const { FFmpeg } = await import("@ffmpeg/ffmpeg");
+    encoder = createFfmpegWasmVorbisEncoder({ createFFmpeg: () => new FFmpeg(),
+      coreURL: "/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.js", wasmURL: "/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm" });
+  }
+  const { song } = await renderGeneratedSong({ bundle, audio, decode, encodeVorbis: encoder });
   const files = await exportConvertedPackages({ bundle, song });
   const b64 = (/** @type {Uint8Array} */ u) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
   return { aeropkgs: files.map((f) => ({ name: f.fileName, difficulty: f.difficulty, data: b64(f.bytes) })) };
-}) : await page.evaluate(async () => {
+}, encoderMode) : await page.evaluate(async (encoderMode) => {
   const modulePath = "/src/generated-assembly.js";
   const { assembleGeneratedPackage } = /** @type {typeof import("../src/generated-assembly.js")} */ (await import(modulePath));
   const fetchBytes = async (/** @type {string} */ url) => new Uint8Array(await (await fetch(url)).arrayBuffer());
@@ -164,11 +175,18 @@ const result = bundlePath ? await page.evaluate(async () => {
     return new Uint8Array(await res.arrayBuffer());
   };
 
-  const { packageZip, manifest } = await assembleGeneratedPackage({ chartsZip, audio, decode, encodeVorbis });
+  let encoder = encodeVorbis;
+  if (encoderMode === "wasm") {
+    const { createFfmpegWasmVorbisEncoder } = await import("/src/ffmpeg-wasm-encoder.js");
+    const { FFmpeg } = await import("@ffmpeg/ffmpeg");
+    encoder = createFfmpegWasmVorbisEncoder({ createFFmpeg: () => new FFmpeg(),
+      coreURL: "/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.js", wasmURL: "/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm" });
+  }
+  const { packageZip, manifest } = await assembleGeneratedPackage({ chartsZip, audio, decode, encodeVorbis: encoder });
   let binary = "";
   for (let i = 0; i < packageZip.length; i += 0x8000) binary += String.fromCharCode(...packageZip.subarray(i, i + 0x8000));
   return { zip: btoa(binary), songFilename: manifest.songFilename };
-});
+}, encoderMode);
 await browser.close();
 server.close();
 assert.deepEqual(errors, [], "page must not raise errors");
