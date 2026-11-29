@@ -1,0 +1,166 @@
+// @ts-check
+// Browser assembly of a generated chart package.
+//
+// The generative map service stores charts only. Its zip carries
+// `aerobeat-generation.json`, an audio manifest: where the original audio comes from,
+// how to verify it, and the edits bsgen made before timing notes (lead-in silence and
+// loudness gain). This module takes that zip plus the athlete's own copy of the audio
+// and returns a complete, flat package ready for the normal importer.
+//
+// It is provider-neutral: the caller fetches the audio (BeatSaver archive, local
+// upload, or audio the service sent once for YouTube) and hands over the bytes.
+//
+// Encoding is injected. Browsers decode audio natively but have no built-in Ogg Vorbis
+// encoder, so `encodeVorbis` must be supplied (for example an ffmpeg.wasm or
+// libvorbis.wasm wrapper). When the manifest has no edits and the source already is
+// Ogg Vorbis, the original bytes are used as-is and no encoder is needed.
+
+import { unzipSync, zipSync } from "fflate";
+import { sha256Hex } from "@aerobeat/web-hash";
+
+export const generatedAudioManifestSchema = "aerobeat/generated-audio-manifest";
+export const generatedAudioManifestEntry = "aerobeat-generation.json";
+
+/**
+ * @typedef {Readonly<{leadSeconds: number, gainDb: number}>} GeneratedAudioEdits
+ * @typedef {Readonly<{kind: "sha256", sha256: string} | {kind: "duration", seconds: number, toleranceSeconds: number}>} GeneratedAudioVerify
+ * @typedef {Readonly<{schema: string, version: number, source: Readonly<{provider: string, mapId: string, archiveSha256: string | null, entry: string | null}>, verify: GeneratedAudioVerify, edits: GeneratedAudioEdits, encode: Readonly<{codec: "vorbis", quality: number, container: "ogg"}>, songFilename: string, sourceDurationSeconds: number | null}>} GeneratedAudioManifest
+ * @typedef {Readonly<{sampleRate: number, channels: Float32Array[]}>} PcmAudio
+ * @typedef {(pcm: PcmAudio, options: {quality: number}) => Promise<Uint8Array>} VorbisEncoder
+ * @typedef {(bytes: Uint8Array) => Promise<PcmAudio>} AudioDecoder
+ */
+
+export class GeneratedAssemblyError extends Error {
+  /**
+   * @param {"unsupported_format" | "invalid_request" | "audio_mismatch" | "encoder_required"} code
+   * @param {string} message
+   */
+  constructor(code, message) {
+    super(message);
+    this.name = "GeneratedAssemblyError";
+    this.code = code;
+  }
+}
+
+/**
+ * @param {unknown} value
+ * @returns {GeneratedAudioManifest}
+ */
+export function validateGeneratedAudioManifest(value) {
+  const m = /** @type {Record<string, unknown>} */ (value ?? {});
+  if (m.schema !== generatedAudioManifestSchema || m.version !== 1) {
+    throw new GeneratedAssemblyError("unsupported_format", "not a supported generated-audio manifest");
+  }
+  const song = m.songFilename;
+  if (typeof song !== "string" || song.length === 0 || song.includes("/") || song.includes("\\")) {
+    throw new GeneratedAssemblyError("invalid_request", "manifest songFilename is invalid");
+  }
+  const edits = /** @type {Record<string, unknown>} */ (m.edits ?? {});
+  const lead = Number(edits.leadSeconds);
+  const gain = Number(edits.gainDb);
+  if (!(lead >= 0 && lead <= 10) || !(gain >= -30 && gain <= 30)) {
+    throw new GeneratedAssemblyError("invalid_request", "manifest edits are out of range");
+  }
+  return /** @type {GeneratedAudioManifest} */ (/** @type {unknown} */ (m));
+}
+
+/**
+ * @param {Uint8Array} chartsZip
+ * @returns {GeneratedAudioManifest}
+ */
+export function readGeneratedAudioManifest(chartsZip) {
+  const files = unzipSync(chartsZip, { filter: (file) => file.name === generatedAudioManifestEntry });
+  const raw = files[generatedAudioManifestEntry];
+  if (!raw) throw new GeneratedAssemblyError("unsupported_format", "zip has no generation manifest");
+  return validateGeneratedAudioManifest(JSON.parse(new TextDecoder().decode(raw)));
+}
+
+/** @param {Uint8Array} bytes */
+function isOggVorbis(bytes) {
+  if (bytes.length < 64 || bytes[0] !== 0x4f || bytes[1] !== 0x67 || bytes[2] !== 0x67 || bytes[3] !== 0x53) return false;
+  return new TextDecoder("latin1").decode(bytes.subarray(0, 64)).includes("vorbis");
+}
+
+/**
+ * Apply bsgen's edits to decoded PCM: prepend silence, then raise gain with the same
+ * hard ceiling bsgen's limiter uses (0.891). bsgen's limiter is look-ahead, so peaks
+ * are shaped slightly differently, but timing is identical, which is what charts need.
+ *
+ * @param {PcmAudio} pcm
+ * @param {GeneratedAudioEdits} edits
+ * @returns {PcmAudio}
+ */
+export function applyGeneratedAudioEdits(pcm, edits) {
+  const lead = Math.round(edits.leadSeconds * pcm.sampleRate);
+  const gain = edits.gainDb ? 10 ** (edits.gainDb / 20) : 1;
+  const ceiling = 0.891;
+  const channels = pcm.channels.map((source) => {
+    const out = new Float32Array(lead + source.length);
+    for (let i = 0; i < source.length; i += 1) {
+      const v = source[i] * gain;
+      out[lead + i] = gain === 1 ? v : Math.max(-ceiling, Math.min(ceiling, v));
+    }
+    return out;
+  });
+  return Object.freeze({ sampleRate: pcm.sampleRate, channels });
+}
+
+/**
+ * Verify the athlete's audio against the manifest.
+ * @param {GeneratedAudioManifest} manifest
+ * @param {Uint8Array} audio
+ * @param {AudioDecoder | undefined} decode
+ */
+export async function verifyGeneratedAudio(manifest, audio, decode) {
+  const v = manifest.verify;
+  if (v.kind === "sha256") {
+    if ((await sha256Hex(audio)) !== v.sha256) {
+      throw new GeneratedAssemblyError("audio_mismatch", "audio does not match the file these charts were generated from");
+    }
+    return;
+  }
+  if (!decode) throw new GeneratedAssemblyError("invalid_request", "a decoder is needed to check audio length");
+  const pcm = await decode(audio);
+  const seconds = (pcm.channels[0]?.length ?? 0) / pcm.sampleRate;
+  if (!(Math.abs(seconds - v.seconds) <= v.toleranceSeconds)) {
+    throw new GeneratedAssemblyError("audio_mismatch", `audio length ${seconds.toFixed(2)} s differs from expected ${v.seconds.toFixed(2)} s`);
+  }
+}
+
+/**
+ * Build the importable package.
+ *
+ * @param {object} input
+ * @param {Uint8Array} input.chartsZip     Zip from the service: charts + generation manifest.
+ * @param {Uint8Array} input.audio         The athlete's copy of the original audio.
+ * @param {AudioDecoder} [input.decode]    Needed when edits apply or verify is by duration.
+ * @param {VorbisEncoder} [input.encodeVorbis] Needed when edits apply or the source is not Ogg Vorbis.
+ * @returns {Promise<{packageZip: Uint8Array, manifest: GeneratedAudioManifest}>}
+ */
+export async function assembleGeneratedPackage({ chartsZip, audio, decode, encodeVorbis }) {
+  const manifest = readGeneratedAudioManifest(chartsZip);
+  await verifyGeneratedAudio(manifest, audio, decode);
+
+  const noEdits = !manifest.edits.leadSeconds && !manifest.edits.gainDb;
+  /** @type {Uint8Array} */
+  let song;
+  if (noEdits && isOggVorbis(audio)) {
+    song = audio;
+  } else {
+    if (!decode || !encodeVorbis) {
+      throw new GeneratedAssemblyError("encoder_required", "these charts need edited audio; supply decode and encodeVorbis");
+    }
+    const edited = applyGeneratedAudioEdits(await decode(audio), manifest.edits);
+    song = await encodeVorbis(edited, { quality: manifest.encode.quality });
+  }
+
+  const entries = unzipSync(chartsZip);
+  /** @type {Record<string, Uint8Array>} */
+  const out = {};
+  for (const [name, bytes] of Object.entries(entries)) {
+    if (name.includes("/")) throw new GeneratedAssemblyError("invalid_request", `nested entry ${name} is not allowed`);
+    out[name] = bytes;
+  }
+  out[manifest.songFilename] = song;
+  return { packageZip: zipSync(out, { level: 6 }), manifest };
+}

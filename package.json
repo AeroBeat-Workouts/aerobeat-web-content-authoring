@@ -28,7 +28,7 @@
     "test:security": "node scripts/validate-security-audit.js",
     "test:real": "node scripts/validate-real-map-conversion.js",
     "test:catalyst": "node scripts/validate-catalyst-standard-batch.js",
-    "test:browser": "node scripts/validate-browser-authoring.js && node scripts/validate-browser-indexeddb-callback-bounds.js",
+    "test:browser": "node scripts/validate-browser-authoring.js && node scripts/validate-browser-indexeddb-callback-bounds.js && node scripts/validate-generated-assembly-browser.js",
     "demo": "npm --prefix .testbed run demo",
     "testbed:serve": "npm --prefix .testbed run serve",
     "testbed:link-self": "node scripts/link-testbed-self.js"
@@ -43,6 +43,7 @@
   },
   "dependencies": {
     "@aerobeat/web-contracts": "file:../aerobeat-web-contracts",
-    "@aerobeat/web-hash": "file:../aerobeat-web-hash"
+    "@aerobeat/web-hash": "file:../aerobeat-web-hash",
+    "fflate": "^0.8.3"
   }
 }
