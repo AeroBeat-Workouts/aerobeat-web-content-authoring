@@ -131,3 +131,14 @@ Coverage includes:
 Real archives and audio are local test inputs and are never committed. `npm run test:real` requires five local ZIPs: `4858`, `3D44B`, Fall Out Boy `9a0c`, Skillet `52cac`, and Low T `54510`. Set `AEROBEAT_BEATSAVER_4858_ZIP`, `AEROBEAT_BEATSAVER_3D44B_ZIP`, `AEROBEAT_BEATSAVER_9A0C_ZIP`, `AEROBEAT_BEATSAVER_52CAC_ZIP`, and `AEROBEAT_BEATSAVER_54510_ZIP` to their respective local archives; otherwise the test checks the established vendor `.testbed` paths for the first two and the pinned `/tmp` archive paths for the three new maps. A missing archive fails with code `missing-local-fixture`; the test does not download fixtures. The optional Catalyst proof uses `AEROBEAT_BEATSAVER_1AE3A_ZIP` or its local fixture when present and otherwise performs transient live acquisition without writing the archive.
 
 Optional converter profiles use exact `aerobeat/prototype_profile` v1 records in class `converter_regeneration`. The profile hash covers schema/version/profile ID/profile version/class plus bounded integer `guardRelocationRadius` and `reachAllowanceSubcells` settings. `guardRelocationRadius` is the maximum 8×6-subgrid Manhattan displacement permitted independently from each hand's source guard cell center to its generated guard cell center; the existing deterministic guard-pair tie-break remains unchanged. `reachAllowanceSubcells` is added to the fixed difficulty reach-subcells-per-beat rate, never multiplied. Both values are bounded 0..8. The main thread verifies the profile before dispatch, the Worker independently verifies the same source record, and regenerated packages bind it into source provenance, top conversion trace, every Boxing chart, every Boxing trace, package hash, and semantic identity. Flow traces never carry Boxing converter-profile fields; validation rejects profile fields that silently appear there. Before persistence the main thread recomputes the full semantic projection and independently compares every provenance location to the requested normalized profile. `aero.converter.canonical` and `aero.converter.prototype-reach` remain experimental; selecting one outside conversion never rewrites existing content, so applied truth requires package provenance carrying the selected profile hash. Omitting a profile is backward compatibility only: it bypasses the relocation-radius gate entirely and preserves the legacy unrestricted guard search rather than using a numeric sentinel.
+
+## License
+
+The code is [MIT](LICENSE), Copyright (c) 2026 Gambit Games LLC.
+
+Third-party files keep their own licenses:
+
+- `fflate` (MIT).
+- `@ffmpeg/ffmpeg` (MIT) and `@ffmpeg/core` (GPL-2.0-or-later), development dependencies that load ffmpeg.wasm for the Ogg Vorbis encoder.
+
+AeroBeat, the AeroBeat logo and AeroBeat art are trademarks of Gambit Games LLC. The open-source license covers the code only and grants no right to use the AeroBeat name or branding; forks must use a different name.
