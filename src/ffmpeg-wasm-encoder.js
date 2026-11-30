@@ -1,7 +1,7 @@
 // @ts-check
 // Ogg Vorbis encoder for browser assembly, backed by ffmpeg.wasm.
 //
-// Browsers decode audio but have no Vorbis encoder. ffmpeg.wasm's core includes
+// Browsers decode audio but have no Vorbis encoder. the ffmpeg.wasm core includes
 // libvorbis (about 31 MB of wasm), so it is loaded lazily and only when the charts
 // need edited audio. The host app passes the FFmpeg class and core URLs so this
 // package carries no hard dependency on the large asset.
