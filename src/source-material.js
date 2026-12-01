@@ -7,7 +7,7 @@ import { deriveBeatSaberSpawnTiming } from "./spawn-timing.js";
 /** @typedef {{manifest: Record<string, unknown>, listEntryPaths: () => readonly string[], readEntry: (path: string) => Uint8Array}} SourceBundle */
 
 /** @type {Readonly<Record<string, number>>} */
-const defaultLimits = Object.freeze({ difficultyBytes: 64 * 1024 * 1024, audioBytes: 128 * 1024 * 1024, selectedBytes: 192 * 1024 * 1024, cacheEntryBytes: 8 * 1024 * 1024, entryCount: 4096, pathChars: 1024 });
+const defaultLimits = Object.freeze({ difficultyBytes: 64 * 1024 * 1024, audioBytes: 128 * 1024 * 1024, selectedBytes: 192 * 1024 * 1024, cacheEntryBytes: 64 * 1024 * 1024, entryCount: 4096, pathChars: 1024 });
 const maximumDifficulties = 100;
 const maximumIdentityChars = 512;
 

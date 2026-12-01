@@ -118,9 +118,9 @@ for (const size of [3874764, 8 * 1024 * 1024]) {
   }
 }
 const oversizedCache = makeSource([difficulty("Expert", "Expert.dat")]);
-oversizedCache.entries.set("Expert.dat", new Uint8Array(8 * 1024 * 1024 + 1).fill(32));
-await assert.rejects(() => prepareAllStandardSourceMaterials(oversizedCache.source, { cacheSourceEntries: true }), hasCode("source_entry_too_large"), "cache entries remain finitely bounded above 8 MiB");
-console.log("all-Standard source material validation passed, including GAS GAS GAS size and 8 MiB cache boundary");
+oversizedCache.entries.set("Expert.dat", new Uint8Array(64 * 1024 * 1024 + 1).fill(32));
+await assert.rejects(() => prepareAllStandardSourceMaterials(oversizedCache.source, { cacheSourceEntries: true }), hasCode("source_entry_too_large"), "cache entries remain finitely bounded above 64 MiB (popular maps carry 10-40 MB lighting-heavy difficulties)");
+console.log("all-Standard source material validation passed, including GAS GAS GAS size and 64 MiB cache boundary");
 
 /** @param {string} name @param {string} path */
 function difficulty(name, path) { return { characteristic: "Standard", difficulty: name,difficultyRank:{Easy:1,Normal:3,Hard:5,Expert:7,ExpertPlus:9}[name]??5, path,beatMapFormatMajor:3, beatMapFormat:"v3", beatMapVersion:"3.3.0", notePalette:null,noteJumpMovementSpeed:10,noteJumpStartBeatOffset:0 }; }
