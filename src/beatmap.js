@@ -153,8 +153,10 @@ function normalizeV2Obstacle(value, sourceIndex) {
   // Negative/zero v2 START intervals are legacy non-playable markers, but all
   // required fields and extents must still be valid before they can be ignored.
   if (start < 0) throw new AuthoringParseError("obstacle_time_invalid", "Obstacle start must be non-negative");
-  if (!Number.isSafeInteger(x) || !Number.isSafeInteger(width) || width <= 0 || !Number.isSafeInteger(x + width)) throw new AuthoringParseError("obstacle_geometry_invalid", "Obstacle geometry must have a positive safe width and safe integer extent");
-  if (duration <= 0) return null;
+  if (!Number.isSafeInteger(x) || !Number.isSafeInteger(width) || !Number.isSafeInteger(x + width)) throw new AuthoringParseError("obstacle_geometry_invalid", "Obstacle geometry must have a safe integer width and extent");
+  // Zero/negative v2 widths (Mapping Extensions-style markers, e.g. BeatSaver 943e) have no area in
+  // Beat Saber and are not drawn there: skip them like non-positive durations.
+  if (width <= 0 || duration <= 0) return null;
   return obstacleRecord(start, duration, x, type === 1 ? 2 : 0, width, type === 1 ? 3 : 5, sourceIndex, type === 1 ? "v2_type_1" : "v2_type_0");
 }
 

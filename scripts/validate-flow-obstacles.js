@@ -198,8 +198,6 @@ for(const [format,document,code] of [["v2",{_obstacles:[{_time:1,_lineIndex:1,_t
     [{ ...start, _type: 3 }, "obstacle_type_unsupported"],
     [{ ...start, _width: undefined }, "obstacle_geometry_invalid"],
     [{ ...start, _lineIndex: 0.5 }, "obstacle_geometry_invalid"],
-    [{ ...start, _width: 0 }, "obstacle_geometry_invalid"],
-    [{ ...start, _width: -1 }, "obstacle_geometry_invalid"],
     [{ ...start, _lineIndex: Number.MAX_SAFE_INTEGER + 1, _width: 1 }, "obstacle_geometry_invalid"],
     [{ ...start, _lineIndex: -(Number.MAX_SAFE_INTEGER + 1), _width: Number.MAX_SAFE_INTEGER + 1 }, "obstacle_geometry_invalid"],
     [{ ...start, _width: Number.MAX_SAFE_INTEGER + 1 }, "obstacle_geometry_invalid"],
@@ -251,3 +249,8 @@ for(const [format,document,code] of [["v2",{_obstacles:[{_time:1,_lineIndex:1,_t
   assert.equal((await validateAuthoredPackage(wallHeavy.package)).valid, true, "a wall-heavy chart must produce a valid authored package");
 }
 console.log("Versioned source-to-canonical obstacle normalization and exact 3c9d oracle passed.");
+{
+  const parsed = parseBeatMapDifficulty(JSON.stringify({ _version: "2.0.0", _notes: [], _events: [], _obstacles: [{ _time: 1, _lineIndex: 3, _type: 0, _duration: 14, _width: -2 }, { _time: 2, _lineIndex: 2, _type: 0, _duration: 0.025, _width: 0 }, { _time: 3, _lineIndex: 1, _type: 0, _duration: 1, _width: 1 }] }), "v2");
+  assert.equal(parsed.obstacles.length, 1, "zero/negative v2 widths are skipped like Beat Saber (943e), the valid wall stays");
+}
+
