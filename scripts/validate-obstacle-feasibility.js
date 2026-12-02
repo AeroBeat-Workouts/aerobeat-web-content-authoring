@@ -77,7 +77,7 @@ function v2Obstacle(kind, sourceWidth, sourceIndex) {
 /** @param {{package: Readonly<Record<string, unknown>>, charts: Readonly<Record<string, unknown>>[]}} converted */
 function boxingEventsFor(converted) {
   const boxingTrace = /** @type {Record<string, unknown>[]} */ (/** @type {Record<string, unknown>} */ (/** @type {Record<string, unknown>} */ (converted.package).conversionTrace).boxing);
-  assert.equal(boxingTrace.length, 2);
+  assert.equal(boxingTrace.length, 3); // 0.1.1 m5ix.25: VR Boxing chart added
   return /** @type {Record<string, unknown>[]} */ (boxingTrace[0].events);
 }
 

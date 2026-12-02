@@ -13,6 +13,7 @@ import {
   guardPairs,
   colliderPunchMinGapMs,
   colliderSameHandPunchMinGapMs,
+  colliderVrPunchMinGapMs,
   recipeDefinitions,
   recipeVersion,
   rowFamilyRecipeId,
@@ -28,12 +29,21 @@ import {
 // It carries no conversion recipe identity; legacy stored Lanes/Grid matrices remain readable.
 const colliderRulesetId = "boxing_collider_v1";
 const kneeColliderRulesetId = "boxing_collider_knee_v1";
+// 0.1.1 (m5ix.25): VR-controller chart, identical rules but a 200 ms event floor and no knees.
+const vrColliderRulesetId = "boxing_collider_vr_v1";
+/** @typedef {"standard" | "knee" | "vr"} BoxingVariant */
+/** @type {Readonly<Record<BoxingVariant, {rulesetId:string, idSuffix:string, nameSuffix:string, eventMinGapMs:number, knees:boolean}>>} */
+const boxingVariants = {
+  standard: { rulesetId: colliderRulesetId, idSuffix: "", nameSuffix: "", eventMinGapMs: colliderPunchMinGapMs, knees: false },
+  knee: { rulesetId: kneeColliderRulesetId, idSuffix: "-knee", nameSuffix: " Knee", eventMinGapMs: colliderPunchMinGapMs, knees: true },
+  vr: { rulesetId: vrColliderRulesetId, idSuffix: "-vr", nameSuffix: " VR", eventMinGapMs: colliderVrPunchMinGapMs, knees: false }
+};
 
 /** @typedef {"Easy" | "Normal" | "Hard" | "Expert" | "ExpertPlus"} Difficulty */
 /** @typedef {Record<string, unknown>} DataRecord */
 
 /**
- * Convert one normalized difficulty into Flow plus four Boxing charts.
+ * Convert one normalized difficulty into three collider Boxing charts (no-knee, knee, VR) plus Flow.
  *
  * @param {Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>} sourceSummary
  * @param {{difficulty: Difficulty, songToken: string, songName: string, bpm: number, noteJumpMovementSpeed: number, noteJumpStartBeatOffset: number, spawnTiming: unknown, sourceProvider: string, sourceId: string, sourceVersionHash: string, sourceInfoFormat: "v2"|"v4", sourceInfoVersion: string|null, sourceInfoHash: string, sourceDifficultyPath: string, sourceBeatmapFormat: "v2"|"v3"|"v4", sourceBeatmapVersion: string|null, sourceDifficultyHash: string, notePalette: unknown, audioPath?: string, audioContentHash?: string, modifiers?: readonly string[], presentationSuggestion?: Readonly<Record<string, unknown>>, converterProfile?: Readonly<Record<string, unknown>>, converterSettings?: Readonly<Record<string, unknown>>}} options
@@ -61,9 +71,12 @@ export async function convertDifficulty(sourceSummary, options, onProgress = () 
   const boxing = await reprocessBoxingChart(sourceSummary, options);
   charts.push(boxing.chart);
   traces.push(boxing.trace);
-  const knee = await reprocessBoxingChart(sourceSummary, options, true);
+  const knee = await reprocessBoxingChart(sourceSummary, options, "knee");
   charts.push(knee.chart);
   traces.push(knee.trace);
+  const vr = await reprocessBoxingChart(sourceSummary, options, "vr");
+  charts.push(vr.chart);
+  traces.push(vr.trace);
 
   onProgress(0.45, "converting");
   const flow = await convertFlowChart(sourceSummary, difficulty, songToken, notePalette);
@@ -120,8 +133,10 @@ export async function convertDifficulty(sourceSummary, options, onProgress = () 
   return deepFreeze({ package: packageRecord, packageHash, sourceHash, charts, traces, flowTrace: flow.trace });
 }
 
-/** Regenerate only the selected difficulty's Boxing chart and trace from normalized source. */
-export async function reprocessBoxingChart(sourceSummary, options, kneeEnabled = false) {
+/** Regenerate only the selected difficulty's Boxing chart and trace from normalized source. @param {BoxingVariant} [variantName] */
+export async function reprocessBoxingChart(sourceSummary, options, variantName = "standard") {
+  const variant = boxingVariants[variantName];
+  if (!variant) throw new Error("boxing_variant_invalid");
   const difficulty = normalizeDifficulty(options.difficulty);
   const bpm = options.bpm;
   if (!Number.isFinite(bpm) || bpm <= 0) throw new Error("spawn_timing_bpm_invalid");
@@ -157,9 +172,9 @@ export async function reprocessBoxingChart(sourceSummary, options, kneeEnabled =
   const sourceHash = await prefixedSha256(canonicalJson(sourceSummary));
   const rowRecipe = /** @type {DataRecord} */ (recipeDefinitions.find((recipe) => String(recipe.recipeId) === rowFamilyRecipeId) ?? recipeDefinitions[0]);
   const modifiers = normalizeModifiers(options.modifiers ?? []);
-  const generated = await generateEvents(sourceSummary, difficulty, bpm, rowRecipe, modifiers, converterSettings, kneeEnabled);
-  const rulesetId = kneeEnabled ? kneeColliderRulesetId : colliderRulesetId;
-  const chart = await colliderChartFor(generated, rowRecipe, difficulty, sanitizeToken(options.songToken || options.sourceId || "imported"), sourceHash, modifiers, options.presentationSuggestion, converterProfile, rulesetId);
+  const generated = await generateEvents(sourceSummary, difficulty, bpm, rowRecipe, modifiers, converterSettings, variant.knees, variant.eventMinGapMs);
+  const rulesetId = variant.rulesetId;
+  const chart = await colliderChartFor(generated, rowRecipe, difficulty, sanitizeToken(options.songToken || options.sourceId || "imported"), sourceHash, modifiers, options.presentationSuggestion, converterProfile, variant);
   const trace = {
     chartId: chart.chartId, difficulty, bpm, rulesetId, sourceHash,
     contentHash: chart.prototype.contentHash,
@@ -174,7 +189,8 @@ export async function reprocessBoxingChart(sourceSummary, options, kneeEnabled =
 }
 
 /** @param {DataRecord} generated @param {DataRecord} recipe @param {Difficulty} difficulty @param {string} songToken @param {string} sourceHash @param {readonly string[]} modifiers @param {Readonly<Record<string, unknown>> | undefined} suggestion @param {Readonly<Record<string, unknown>> | null} converterProfile */
-async function colliderChartFor(generated, recipe, difficulty, songToken, sourceHash, modifiers, suggestion, converterProfile, rulesetId = colliderRulesetId) {
+async function colliderChartFor(generated, recipe, difficulty, songToken, sourceHash, modifiers, suggestion, converterProfile, variant = boxingVariants.standard) {
+  const rulesetId = variant.rulesetId;
   const beats = cloneData(generated.beats);
   // Provenance only: recipeHash identifies which generation produced the authored rows.
   // The single collider variant carries no conversion-recipe identity, so recipeId is absent from the prototype and its content hash.
@@ -188,8 +204,8 @@ async function colliderChartFor(generated, recipe, difficulty, songToken, source
   allModifiers.sort();
   const chart = {
     schemaId: "aerobeat.chart.boxing.v1", schemaVersion: 1, recordVersion: 1,
-    chartId: `ab-chart-${songToken}-boxing-collider${rulesetId === kneeColliderRulesetId ? "-knee" : ""}-${difficulty.toLowerCase()}`,
-    chartName: `${titleize(songToken)} ${difficulty} Boxing - Collider${rulesetId === kneeColliderRulesetId ? " Knee" : ""}`,
+    chartId: `ab-chart-${songToken}-boxing-collider${variant.idSuffix}-${difficulty.toLowerCase()}`,
+    chartName: `${titleize(songToken)} ${difficulty} Boxing - Collider${variant.nameSuffix}`,
     mode: "boxing", difficulty,
     prototype: { contractId: boxingPrototypeContractId, recipeVersion, rulesetId, rulesetVersion, sourceHash, recipeHash, rulesetHash, contentHash, modifiers: allModifiers, ...(converterProfile ? { converterProfile: cloneData(converterProfile) } : {}), regenerationRequiredFor: ["punchMinGapMs", "sameHandPunchMinGapMs", "reachSubcellsPerBeat", "familyBalance", "guardRelocation"] },
     beats
@@ -199,7 +215,7 @@ async function colliderChartFor(generated, recipe, difficulty, songToken, source
 }
 
 /** @param {Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>} sourceSummary @param {Difficulty} difficulty @param {number} bpm @param {DataRecord} recipe @param {readonly string[]} modifiers @param {{guardRelocationRadius:number,reachAllowanceSubcells:number,guardSpacing:number,sameHandPunchMinGapMs:number,repeatedPunchSwitchChancePercent:number,repeatedGuardReplaceChancePercent:number,kneeStrikeChancePercent?:number,profileApplied:boolean,uppercutOppositeLane?:boolean,anyOppositeLane?:boolean}} converterSettings */
-async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers, converterSettings, kneeEnabled = false) {
+async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers, converterSettings, kneeEnabled = false, eventMinGapMs = colliderPunchMinGapMs) {
   const trace = [];
   const obstacleWindows = obstaclesFor(sourceSummary.obstacles ?? [], bpm);
   const groups = noteGroups(sourceSummary.colorNotes ?? []);
@@ -225,7 +241,7 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
   candidates.sort(candidateOrder);
   if (converterSettings.repeatedGuardReplaceChancePercent > 0) await applyRepeatedGuardCandidates(candidates, String(recipe.recipeId), converterSettings);
   if (kneeEnabled && Number(converterSettings.kneeStrikeChancePercent ?? 0) > 0) await applyKneeCandidates(candidates, String(recipe.recipeId), Number(converterSettings.kneeStrikeChancePercent));
-  // Chronological floors: any two consecutive Boxing events ≥ colliderPunchMinGapMs; two
+  // Chronological floors: any two consecutive Boxing events ≥ eventMinGapMs (250 ms webcam, 200 ms VR); two
   // punches of one hand (a guard uses both hands) ≥ the same-hand gap.
   const sameHandGapMs = converterSettings.sameHandPunchMinGapMs > 0 ? converterSettings.sameHandPunchMinGapMs : colliderSameHandPunchMinGapMs;
   const beats = [];
@@ -244,7 +260,7 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
   const handGap = (/** @type {number} */ startMs, /** @type {string} */ hand) => startMs - lastHandBeatMs[/** @type {"left" | "right"} */ (hand)];
   for (const candidate of candidates) {
     const start = Number(candidate.start); const startMs = beatToMs(start, bpm);
-    if (startMs - lastEventMs + 0.0001 < colliderPunchMinGapMs) { trace.push(dropTrace(candidate, "event_min_gap", { spacingMs: startMs - lastEventMs })); continue; }
+    if (startMs - lastEventMs + 0.0001 < eventMinGapMs) { trace.push(dropTrace(candidate, "event_min_gap", { spacingMs: startMs - lastEventMs })); continue; }
     if (candidate.kind === "knee") {
       const sourceEventIds = cloneData(candidate.sourceEventIds);
       if (obstacleWindowActive(startMs)) { trace.push(dropTrace(candidate, "knee_obstacle_window_active")); continue; }
@@ -332,7 +348,7 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
     beats.push(emitted); trace.push({ sourceEventIds: [sourceId], start: window.startBeat, end: window.endBeat, action: "emit", kind: "obstacle_checkpoint", type, sourceGeometry: cloneData(window.sourceGeometry), gameplayGeometry: cloneData(window.gameplayGeometry), gridMask: [...window.gridMask], blockedCells, noseSafeCells: safeCells });
   }
   beats.sort((left, right) => Number(left.start) - Number(right.start) || String(left.eventId).localeCompare(String(right.eventId)));
-  return { beats, trace, familyCounts, optimizer: { punchMinGapMs: colliderPunchMinGapMs, sameHandPunchMinGapMs: sameHandGapMs, guardRule: "single_up_diagonal_low_row_not_after_uppercut", guardShareCap, simultaneousHands: "one_punch", ...(converterSettings.repeatedPunchSwitchChancePercent > 0 ? { repeatedPunchSwitchChancePercent: converterSettings.repeatedPunchSwitchChancePercent } : {}), ...(converterSettings.repeatedGuardReplaceChancePercent > 0 ? { repeatedGuardReplaceChancePercent: converterSettings.repeatedGuardReplaceChancePercent } : {}), ...(kneeEnabled && Number(converterSettings.kneeStrikeChancePercent ?? 0) > 0 ? { kneeStrikeChancePercent: converterSettings.kneeStrikeChancePercent } : {}), ...(converterSettings.profileApplied ? { guardRelocationRadius: converterSettings.guardRelocationRadius, reachAllowanceSubcells: converterSettings.reachAllowanceSubcells } : {}) } };
+  return { beats, trace, familyCounts, optimizer: { punchMinGapMs: eventMinGapMs, sameHandPunchMinGapMs: sameHandGapMs, guardRule: "single_up_diagonal_low_row_not_after_uppercut", guardShareCap, simultaneousHands: "one_punch", ...(converterSettings.repeatedPunchSwitchChancePercent > 0 ? { repeatedPunchSwitchChancePercent: converterSettings.repeatedPunchSwitchChancePercent } : {}), ...(converterSettings.repeatedGuardReplaceChancePercent > 0 ? { repeatedGuardReplaceChancePercent: converterSettings.repeatedGuardReplaceChancePercent } : {}), ...(kneeEnabled && Number(converterSettings.kneeStrikeChancePercent ?? 0) > 0 ? { kneeStrikeChancePercent: converterSettings.kneeStrikeChancePercent } : {}), ...(converterSettings.profileApplied ? { guardRelocationRadius: converterSettings.guardRelocationRadius, reachAllowanceSubcells: converterSettings.reachAllowanceSubcells } : {}) } };
 }
 
 /** ShadowBoxr's guard share on Back 2 Back is 12%. */

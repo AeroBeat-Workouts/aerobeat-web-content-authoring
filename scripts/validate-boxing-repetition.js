@@ -81,12 +81,12 @@ for (const [family, cell] of /** @type {const} */ ([["straight", 5], ["hook", 1]
       // Stable source IDs are note-000, note-002, ...; 50% controls must include
       // both chosen and unchanged eligible candidates, not just repeat a hash.
       const expectedHands = chance === 0 ? Array(8).fill(sourceHand) : chance === 100 ? [sourceHand, opposite, sourceHand, opposite, sourceHand, opposite, sourceHand, opposite] : [sourceHand, sourceHand, sourceHand, opposite, sourceHand, opposite, sourceHand, opposite];
-      assert.equal(boxingCharts(result).length, 2);
+      assert.equal(boxingCharts(result).length, 3); // 0.1.1 m5ix.25: VR Boxing chart added
       for (const chart of boxingCharts(result)) {
         assert.deepEqual(chart.beats.map((beat) => beat.type), expectedHands.map((hand) => `${family}_${hand}`), `${family}/${sourceHand}/${chance}: actual scored identities, not family counts`);
         assert.deepEqual(chart.beats.map((beat) => beat.sourceEventIds), boxingCharts(untouched)[0].beats.map((beat) => beat.sourceEventIds));
       }
-      for (const trace of result.traces.slice(0, 2)) {
+      for (const trace of result.traces.slice(0, 3)) {
         const events = /** @type {Record<string, unknown>[]} */ (trace.events);
         assert.equal(events.filter((event) => event.action === "emit").length, 8);
         for (const event of events.filter((event) => event.repetition)) {

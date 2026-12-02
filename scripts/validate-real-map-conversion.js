@@ -145,9 +145,9 @@ for (const fixture of cases) {
   };
   const first = await firstService.convertAndPersist({ providerId: "beatsaver", sourceHash: fixture.versionHash, source }, request);
   const firstPackage = /** @type {{notePalette:Record<string,unknown>|null,charts: {mode: string, beats: unknown[]}[],song:{audio:{filePath:string,contentHash:string}}}} */ (first.package);
-  // z7nw — new imports emit Flow plus no-knee and knee collider Boxing charts.
-  assert.equal(firstPackage.charts.length, 3);
-  assert.equal(firstPackage.charts.filter((chart) => chart.mode === "boxing").length, 2);
+  // z7nw — new imports emit Flow plus collider Boxing charts: no-knee, knee and (0.1.1 m5ix.25: VR Boxing chart added) VR.
+  assert.equal(firstPackage.charts.length, 4);
+  assert.equal(firstPackage.charts.filter((chart) => chart.mode === "boxing").length, 3);
   assert.equal(firstPackage.charts.filter((chart) => chart.mode === "flow").length, 1);
   const validation = await validateAuthoredPackage(first.package);
   assert.equal(validation.valid, true, `${fixture.mapId} ${fixture.difficulty} package validation: ${JSON.stringify(validation.issues)}`);

@@ -47,13 +47,29 @@ const eventFloor = await convertDifficulty({ ...empty, colorNotes: [
   { start: 1, cell: 5, hand: "left", direction: 8, sourceIndex: 0 }, { start: 1.5, cell: 6, hand: "right", direction: 8, sourceIndex: 1 },
   { start: 2, cell: 5, hand: "left", direction: 8, sourceIndex: 2 }, { start: 2.498, cell: 6, hand: "right", direction: 8, sourceIndex: 3 }
 ] }, conversionOptions);
-assert.equal(eventFloor.traces.length, 2, "both collider rulesets traced");
-for (const trace of eventFloor.traces) {
+// 0.1.1 m5ix.25: VR Boxing chart added. The two webcam charts keep the 250 ms floor; the VR chart's
+// floor is 200 ms, so it keeps the 249 ms event and is checked against its own boundary below.
+assert.equal(eventFloor.traces.length, 3, "all three collider rulesets traced");
+/** @param {{traces: readonly Record<string, unknown>[]}} result */
+const webcamTraces = (result) => result.traces.filter((trace) => trace.rulesetId !== "boxing_collider_vr_v1");
+/** @param {{charts: readonly Record<string, unknown>[]}} result */
+const webcamCharts = (result) => result.charts.filter((chart) => chart.mode === "boxing" && /** @type {Record<string, unknown>} */ (chart.prototype).rulesetId !== "boxing_collider_vr_v1");
+for (const trace of webcamTraces(eventFloor)) {
   for (const id of ["note-000", "note-001", "note-002"]) assert.ok(traceEvents(trace).some((event) => eventHasSource(event, id) && event.action === "emit" && event.kind === "punch"), `exact 250ms event boundary must keep ${id}`);
   assert.ok(traceEvents(trace).some((event) => eventHasSource(event, "note-003") && event.action === "drop" && event.reason === "event_min_gap"), "249ms after an emitted event must drop as event_min_gap");
   assert.ok(!traceEvents(trace).some((event) => eventHasSource(event, "note-003") && event.action === "emit"), "an event inside the 250ms floor must never be emitted");
 }
-for (const chart of eventFloor.charts.filter((chart) => chart.mode === "boxing")) assert.equal(chartBeats(chart).length, 3, "boxing chart keeps only the floor-respecting punches");
+for (const chart of webcamCharts(eventFloor)) assert.equal(chartBeats(chart).length, 3, "boxing chart keeps only the floor-respecting punches");
+const vrFloorTrace = /** @type {Record<string, unknown>} */ (eventFloor.traces[2]);
+assert.equal(vrFloorTrace.rulesetId, "boxing_collider_vr_v1");
+assert.ok(traceEvents(vrFloorTrace).some((event) => eventHasSource(event, "note-003") && event.action === "emit"), "the VR chart keeps an event 249ms after the previous one (200ms floor)");
+const vrFloor = await convertDifficulty({ ...empty, colorNotes: [
+  { start: 1, cell: 5, hand: "left", direction: 8, sourceIndex: 0 }, { start: 1.4, cell: 6, hand: "right", direction: 8, sourceIndex: 1 },
+  { start: 2, cell: 5, hand: "left", direction: 8, sourceIndex: 2 }, { start: 2.398, cell: 6, hand: "right", direction: 8, sourceIndex: 3 }
+] }, conversionOptions);
+const vrTrace = /** @type {Record<string, unknown>} */ (vrFloor.traces[2]);
+for (const id of ["note-000", "note-001", "note-002"]) assert.ok(traceEvents(vrTrace).some((event) => eventHasSource(event, id) && event.action === "emit" && event.kind === "punch"), `exact 200ms VR event boundary must keep ${id}`);
+assert.ok(traceEvents(vrTrace).some((event) => eventHasSource(event, "note-003") && event.action === "drop" && event.reason === "event_min_gap"), "199ms after an emitted VR event must drop as event_min_gap");
 // Guard-adjacent boundary: guards obey the same inclusive floor in both directions. Eight
 // alternating straight punches 250 ms apart clear the 12% guard-share cap; the guard source is a
 // single up-left (4) note on the middle row (cell 5) not preceded by an uppercut.
@@ -62,18 +78,19 @@ const guardNote = { start: 5, cell: 5, hand: "left", direction: 4, sourceIndex: 
 const guardKept = await convertDifficulty({ ...empty, colorNotes: [...guardLead, guardNote, { start: 5.5, cell: 6, hand: "right", direction: 8, sourceIndex: 9 }] }, conversionOptions);
 const guardClipped = await convertDifficulty({ ...empty, colorNotes: [...guardLead, guardNote, { start: 5.498, cell: 6, hand: "right", direction: 8, sourceIndex: 9 }] }, conversionOptions);
 const guardEarly = await convertDifficulty({ ...empty, colorNotes: [...guardLead, { ...guardNote, start: 4.998 }] }, conversionOptions);
-for (const trace of guardKept.traces) {
+for (const trace of webcamTraces(guardKept)) {
   assert.ok(traceEvents(trace).some((event) => eventHasSource(event, "note-008") && event.action === "emit" && event.kind === "guard"), "guard exactly 250ms after a punch must be kept");
   assert.ok(traceEvents(trace).some((event) => eventHasSource(event, "note-009") && event.action === "emit" && event.kind === "punch"), "punch exactly 250ms after a guard must be kept");
 }
-for (const trace of guardClipped.traces) {
+for (const trace of webcamTraces(guardClipped)) {
   assert.ok(traceEvents(trace).some((event) => eventHasSource(event, "note-008") && event.action === "emit" && event.kind === "guard"), "guard boundary fixture must still emit its guard");
   assert.ok(traceEvents(trace).some((event) => eventHasSource(event, "note-009") && event.action === "drop" && event.reason === "event_min_gap"), "punch 249ms after a guard must drop as event_min_gap");
 }
-for (const trace of guardEarly.traces) assert.ok(traceEvents(trace).some((event) => eventHasSource(event, "note-008") && event.action === "drop" && event.reason === "event_min_gap"), "guard 249ms after a punch must drop as event_min_gap");
-for (const result of [eventFloor, guardKept, guardClipped, guardEarly]) for (const chart of result.charts.filter((chart) => chart.mode === "boxing")) {
+for (const trace of webcamTraces(guardEarly)) assert.ok(traceEvents(trace).some((event) => eventHasSource(event, "note-008") && event.action === "drop" && event.reason === "event_min_gap"), "guard 249ms after a punch must drop as event_min_gap");
+for (const result of [eventFloor, vrFloor, guardKept, guardClipped, guardEarly]) for (const chart of result.charts.filter((chart) => chart.mode === "boxing")) {
+  const floorMs = /** @type {Record<string, unknown>} */ (chart.prototype).rulesetId === "boxing_collider_vr_v1" ? 200 : 250;
   const starts = chartBeats(chart).filter((beat) => beat.type !== "obstacle_checkpoint").map((beat) => Number(beat.start) * 500);
-  assert.ok(starts.every((ms, index) => index === 0 || ms - starts[index - 1] + 0.0001 >= 250), "no two consecutive emitted Boxing events may be closer than 250ms");
+  assert.ok(starts.every((ms, index) => index === 0 || ms - starts[index - 1] + 0.0001 >= floorMs), `no two consecutive emitted Boxing events may be closer than ${floorMs}ms`);
 }
 
 // 0.1.1 m5ix.23: both-hand groups now merge into one punch, so the guard comes from a single

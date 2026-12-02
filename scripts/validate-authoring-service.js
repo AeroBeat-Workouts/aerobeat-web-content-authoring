@@ -27,8 +27,10 @@ assert.deepEqual(first.package, second.package, "double conversion must be byte-
 // New imports emit no-knee and knee Boxing charts. The historical no-knee
 // collider retains its row-family beats and hash identity.
 const boxing = /** @type {{prototype: Record<string, unknown>, beats: Record<string, unknown>[]}[]} */ (first.charts.filter((chart) => chart.mode === "boxing"));
-assert.equal(boxing.length, 2);
+assert.equal(boxing.length, 3); // 0.1.1 m5ix.25: VR Boxing chart added
 assert.equal(boxing[1].prototype.rulesetId, "boxing_collider_knee_v1");
+assert.equal(boxing[2].prototype.rulesetId, "boxing_collider_vr_v1");
+assert.equal((/** @type {{optimizer: Record<string, unknown>}} */ (first.traces[2])).optimizer.punchMinGapMs, 200, "the VR chart records its 200 ms event floor");
 const collider = boxing[0];
 // 0.1.1 m5ix.23: re-pinned for own-side hooks + density rules. The historical
 // sanitized source's simultaneous both-hand pair (beat 4, reversed cells 6/5)
@@ -85,8 +87,9 @@ const firstPackage=/** @type {Record<string,unknown>} */(first.package),firstSou
 assert.deepEqual(firstSource.spawnTiming,deriveBeatSaberSpawnTiming(golden.bpm,10,1));
 assert.equal(canonicalJson(firstTrace.spawnTiming),canonicalJson(firstSource.spawnTiming));
 // 0.1.1 m5ix.23: re-pinned for own-side hooks + density rules (semantic 1ecb2a63…, package 6650490b…, Boxing content b16d70cb…).
-assert.equal(await semanticParityHash(first.package), "sha256:f7401f5e936243bf8086c3f2b303ccb2f9294be89ace5c44b2770b26409fa9b0", "dual-variant browser semantic hash must bind both Boxing variants, separate from historical Godot proof");
-assert.equal(first.packageHash, "sha256:382003ab59b12839f4db4cc7a9056e87bc9d54b07c35933084394286a84da0eb", "dual-variant package hash must bind both Boxing charts");
+// 0.1.1 m5ix.25: VR Boxing chart added (semantic f7401f5e…, package 382003ab…); the no-knee Boxing content hash is unchanged.
+assert.equal(await semanticParityHash(first.package), "sha256:57f2a160ac992525ae2720c2dcbb1ac603c836bcd1bcce87c15ab9493b2599ee", "three-variant browser semantic hash must bind every Boxing variant, separate from historical Godot proof");
+assert.equal(first.packageHash, "sha256:6cdfa72040a0a124531ba0341f5c979d85facb2ec72b00dc047a1f7ccb0933d6", "three-variant package hash must bind every Boxing chart");
 assert.equal(collider.prototype.contentHash, "sha256:8c21a17ca3ed85d52045748273f549ece3f3d9adc2ad74b44567e747710f0ca2", "next-version Boxing hash must bind the merged punch and own-side hook geometry");
 assert.notEqual(first.sourceHash, golden.godotExpected.sourceHash, "language-specific numeric JSON hash must not be presented as Godot hash parity");
 assert.equal((await validateAuthoredPackage(first.package)).valid, true);
@@ -121,7 +124,7 @@ service.subscribe((snapshot) => { snapshots.push(snapshot); });
 const authored = await service.convertAndPersist({ providerId: "synthetic", sourceHash: "synthetic-v1", source }, { difficulty: "Hard", sourceId: "synthetic-map", sourceVersionHash: "synthetic-v1", includeAudio: true, cacheSourceEntries: true });
 assert.equal(isContentImportJobSnapshot(authored.job), true);
 assert.equal(isPersistenceHandle(authored.handle), true);
-assert.equal((/** @type {{charts: unknown[]}} */ (authored.package)).charts.length, 3);
+assert.equal((/** @type {{charts: unknown[]}} */ (authored.package)).charts.length, 4); // 0.1.1 m5ix.25: VR Boxing chart added
 assert.equal((await service.listPackages()).length, 1);
 const loaded = await service.loadPackage(authored.handle);
 assert.deepEqual(loaded.package, authored.package);

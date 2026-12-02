@@ -52,6 +52,7 @@ for (const format of ["v2", "v3", "v4"]) {
   const expectedIds = [
     `ab-chart-task-11-${format}-boxing-collider-hard`,
     `ab-chart-task-11-${format}-boxing-collider-knee-hard`,
+    `ab-chart-task-11-${format}-boxing-collider-vr-hard`, // 0.1.1 m5ix.25: VR Boxing chart added
     `ab-chart-task-11-${format}-flow-hard`
   ];
   const profileResults = {};
@@ -80,16 +81,16 @@ for (const format of ["v2", "v3", "v4"]) {
       assert.equal(validation.valid, true, JSON.stringify(validation.issues));
       await assert.doesNotReject(() => validateRuntimePackage(authored.package, { declaredPackageHash: authored.handle.packageHash }), `${format} same-side guard package must pass the current sibling runtime`);
       const packageRecord = /** @type {{source: Record<string, unknown>, charts: {chartId:string,mode:string,prototype?:Record<string,unknown>,beats:Record<string,unknown>[]}[], conversionTrace:Record<string,unknown>}} */ (authored.package);
-      assert.equal(packageRecord.charts.length, 3);
+      assert.equal(packageRecord.charts.length, 4);
       assert.deepEqual(packageRecord.charts.map((chart) => chart.chartId), expectedIds);
-      assert.equal(packageRecord.charts.filter((chart) => chart.mode === "boxing").length, 2);
+      assert.equal(packageRecord.charts.filter((chart) => chart.mode === "boxing").length, 3);
       assert.equal(packageRecord.charts.filter((chart) => chart.mode === "flow").length, 1);
       assert.equal(packageRecord.source.sourceId, sourceId);
       assert.equal(packageRecord.source.sourceVersionHash, sourceVersionHash);
       assert.deepEqual(packageRecord.source.converterProfile, converterProfile);
       assert.deepEqual(packageRecord.conversionTrace.converterProfile, converterProfile);
       const boxingTrace = /** @type {Record<string,unknown>[]} */ (packageRecord.conversionTrace.boxing);
-      assert.equal(boxingTrace.length, 2);
+      assert.equal(boxingTrace.length, 3);
       assert.equal(Object.hasOwn(boxingTrace[0], "recipeId"), false, "collider conversion trace carries no conversion recipe identity");
       assert.equal(boxingTrace.every((trace) => canonicalJson(trace.converterProfile) === canonicalJson(converterProfile)), true);
       const flow = packageRecord.charts.find((chart) => chart.mode === "flow");
@@ -98,7 +99,7 @@ for (const format of ["v2", "v3", "v4"]) {
       assert.equal(flowTypes.has("burst"), format !== "v2", `${format} burst support must be truthful`);
       for (const chart of packageRecord.charts.filter((entry) => entry.mode === "boxing")) {
         const prototype = /** @type {Record<string, unknown>} */ (chart.prototype);
-        assert.equal(prototype.rulesetId, chart.chartId.includes("-boxing-collider-knee-") ? "boxing_collider_knee_v1" : "boxing_collider_v1", "dual variants bind their distinct collider rulesets");
+        assert.equal(prototype.rulesetId, chart.chartId.includes("-boxing-collider-knee-") ? "boxing_collider_knee_v1" : chart.chartId.includes("-boxing-collider-vr-") ? "boxing_collider_vr_v1" : "boxing_collider_v1", "collider variants bind their distinct collider rulesets");
         assert.equal(Object.hasOwn(prototype, "recipeId"), false, "collider prototype carries no conversion recipe identity");
         assert.deepEqual(prototype.converterProfile, converterProfile);
         assert.equal(prototype.contentHash, `sha256:${(await prefixedSha256(canonicalJson({ beats: chart.beats, sourceHash: prototype.sourceHash, rulesetId: prototype.rulesetId, converterProfile }))).slice(7)}`, "collider content hash omits recipe identity and binds beats/source/ruleset/profile");

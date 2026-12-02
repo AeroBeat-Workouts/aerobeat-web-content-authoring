@@ -33,12 +33,15 @@ const middle = await convert(50);
 for (const result of [zero, hundred, middle]) {
   const validation = await validateAuthoredPackage(result.package);
   assert.deepEqual(validation.issues, [], "dual chart package validates");
-  assert.equal(variants(result).length, 2);
-  assert.equal(trace(result).boxing.length, 2);
+  // 0.1.1 m5ix.25: VR Boxing chart added (third collider; never carries knees).
+  assert.equal(variants(result).length, 3);
+  assert.equal(trace(result).boxing.length, 3);
   assert.notEqual(variants(result)[0].chartId, variants(result)[1].chartId);
   assert.equal(variants(result)[0].prototype.rulesetId, "boxing_collider_v1");
   assert.equal(variants(result)[1].prototype.rulesetId, "boxing_collider_knee_v1");
-  assert.equal(sets(result).length, 3);
+  assert.equal(variants(result)[2].prototype.rulesetId, "boxing_collider_vr_v1");
+  assert.equal(variants(result)[2].beats.some((beat) => String(beat.type).startsWith("knee_")), false, "VR chart has no knees regardless of knee chance");
+  assert.equal(sets(result).length, 4);
   assert.deepEqual(trace(result).boxing.map((trace) => trace.chartId), variants(result).map((chart) => chart.chartId));
   assert.equal(variants(result)[0].beats.filter((beat) => beat.type === "guard").length, 16);
   assert.equal(variants(result)[0].beats.some((beat) => String(beat.type).startsWith("knee_")), false);

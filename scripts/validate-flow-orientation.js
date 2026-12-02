@@ -156,8 +156,9 @@ assert.equal(evidenceFlow.contentHash,evidence.successor.flowContentHash);
 // (all hooks) moved to their own-side inner column, so the package and semantic hashes
 // that bind them changed (fixture packageHash 58e3c31b…, semanticParityHash 46fe6e52…).
 // The Flow content hash above stays bound to the unchanged fixture value.
-assert.equal(evidenceConversion.packageHash,"sha256:7b0f8984e5a9b1ecd092549554ca5ada02873f66e67ca9bb0af22ae0f154d44a");
-assert.equal(await semanticParityHash(evidenceConversion.package),"sha256:5b0bc307e5c88964ac20b58edc044c93a6454cff61e601506b4797352fd96abd");
+// 0.1.1 m5ix.25: VR Boxing chart added (package 7b0f8984…, semantic 5b0bc307…).
+assert.equal(evidenceConversion.packageHash,"sha256:9b3ab613e5a7d6df4040c6cd068a1844eabb128e56986e48d4cb69e1abca11fe");
+assert.equal(await semanticParityHash(evidenceConversion.package),"sha256:07b98a0413d2c8fc8eee8a5cbca57269e8f61a5156777042d7b516c224c3ac2d");
 const actualPlacements = evidenceFlow.beats.map((beat) => beat.placement);
 assert.deepEqual(actualPlacements, evidence.notes.map((note) => note.canonicalCell), "sanitized 3C9D first Easy notes must match canonical source-view row orientation");
 assert.equal(evidenceFlow.beats.find((beat) => beat.start === 21)?.placement, 11, "3C9D Easy beat 21 x=3,y=0 must emit cell 11");
