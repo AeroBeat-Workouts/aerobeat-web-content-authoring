@@ -139,7 +139,9 @@ function normalizeV4(map) {
 function normalizeV2Obstacle(value, sourceIndex) {
   if (!isPlainRecord(value)) throw new AuthoringParseError("obstacle_shape_invalid", "v2 obstacle must be a plain record");
   const type = requiredInteger(value, ["_type", "type"], "obstacle_type_unsupported");
-  if (type !== 0 && type !== 1) throw new AuthoringParseError("obstacle_type_unsupported", "v2 obstacle type must be 0 or 1");
+  // Types other than 0/1 are Mapping Extensions precision walls (e.g. BeatSaver 6b55: types 1000+):
+  // decorative, not drawn by vanilla Beat Saber. Skip them instead of rejecting the map.
+  if (type !== 0 && type !== 1) return null;
   // t7sv — classic BeatSaber legacy v2 `_width` semantics: `_width:2` means ONE
   // cell and `_width:4` means TWO cells; values 1 and 3 pass through unchanged.
   // The raw provider width is preserved in source geometry evidence via the

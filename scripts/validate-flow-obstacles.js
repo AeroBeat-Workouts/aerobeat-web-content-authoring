@@ -139,7 +139,7 @@ for (const [format, document, source, gameplay, sourceIndex] of [
 }
 
 for(const [format,field] of [["v2","_obstacles"],["v3","obstacles"],["v4","obstacles"]])for(const malformed of [{},null,"invalid",0])assert.throws(()=>parseBeatMapDifficulty(JSON.stringify({[field]:malformed,...(format==="v4"?{obstaclesData:[]}:{})}),/** @type {"v2"|"v3"|"v4"} */(format)),error=>error?.code==="obstacle_container_invalid");
-for(const [format,document,code] of [["v2",{_obstacles:[{_time:1,_lineIndex:1,_type:2,_duration:1,_width:1}]},"obstacle_type_unsupported"],["v3",{obstacles:[{b:1,d:1,x:3,y:0,w:"bad",h:5}]},"obstacle_geometry_invalid"],["v4",{obstacles:[{b:1,i:0,x:1}],obstaclesData:[{d:1,x:1,y:0,w:1,h:5}]},"obstacle_geometry_conflict"],["v4",{obstacles:[{b:1,i:0,r:15}],obstaclesData:[{d:1,x:1,y:0,w:1,h:5}]},"obstacle_rotation_unsupported"]])assert.throws(()=>parseBeatMapDifficulty(JSON.stringify(document),/** @type {"v2"|"v3"|"v4"} */(format)),error=>error?.code===code);
+for(const [format,document,code] of [["v3",{obstacles:[{b:1,d:1,x:3,y:0,w:"bad",h:5}]},"obstacle_geometry_invalid"],["v4",{obstacles:[{b:1,i:0,x:1}],obstaclesData:[{d:1,x:1,y:0,w:1,h:5}]},"obstacle_geometry_conflict"],["v4",{obstacles:[{b:1,i:0,r:15}],obstaclesData:[{d:1,x:1,y:0,w:1,h:5}]},"obstacle_rotation_unsupported"]])assert.throws(()=>parseBeatMapDifficulty(JSON.stringify(document),/** @type {"v2"|"v3"|"v4"} */(format)),error=>error?.code===code);
 
 // t7sv — Legacy v2 END-marker skip + provenance from BeatSaver map 561f
 // (Backstreet Boys - Incomplete, Normal, legacy v2.0.0, version hash
@@ -195,7 +195,6 @@ for(const [format,document,code] of [["v2",{_obstacles:[{_time:1,_lineIndex:1,_t
     [{ ...start, _duration: undefined }, "obstacle_duration_invalid"],
     [{ ...start, _duration: "-2.5" }, "obstacle_duration_invalid"],
     [{ ...start, _duration: null }, "obstacle_duration_invalid"],
-    [{ ...start, _type: 3 }, "obstacle_type_unsupported"],
     [{ ...start, _width: undefined }, "obstacle_geometry_invalid"],
     [{ ...start, _lineIndex: 0.5 }, "obstacle_geometry_invalid"],
     [{ ...start, _lineIndex: Number.MAX_SAFE_INTEGER + 1, _width: 1 }, "obstacle_geometry_invalid"],
@@ -252,5 +251,9 @@ console.log("Versioned source-to-canonical obstacle normalization and exact 3c9d
 {
   const parsed = parseBeatMapDifficulty(JSON.stringify({ _version: "2.0.0", _notes: [], _events: [], _obstacles: [{ _time: 1, _lineIndex: 3, _type: 0, _duration: 14, _width: -2 }, { _time: 2, _lineIndex: 2, _type: 0, _duration: 0.025, _width: 0 }, { _time: 3, _lineIndex: 1, _type: 0, _duration: 1, _width: 1 }] }), "v2");
   assert.equal(parsed.obstacles.length, 1, "zero/negative v2 widths are skipped like Beat Saber (943e), the valid wall stays");
+}
+{
+  const parsed = parseBeatMapDifficulty(JSON.stringify({ _version: "2.0.0", _notes: [], _events: [], _obstacles: [{ _time: 1, _lineIndex: 1, _type: 2, _duration: 1, _width: 1 }, { _time: 2, _lineIndex: 0, _type: 20411, _duration: 1, _width: 1000 }, { _time: 3, _lineIndex: 1, _type: 0, _duration: 1, _width: 1 }] }), "v2");
+  assert.equal(parsed.obstacles.length, 1, "Mapping Extensions obstacle types (not 0/1) are skipped like Beat Saber (6b55); the valid wall stays");
 }
 
