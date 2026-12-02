@@ -43,56 +43,74 @@ for (const format of /** @type {const} */ (["v2", "v3", "v4"])) {
   else assert.deepEqual([burst?.placement, burst?.tailPlacement], [8, 0], `${format} burst/chain head/tail must emit canonical cells exactly once`);
 }
 
-const guardSummary = {
+// 0.1.1 m5ix.23: re-pinned for own-side hooks + density rules. A simultaneous
+// both-hand pair is now ONE punch, never a guard; guards come only from a single
+// up-left/up-right (direction 4/5) note on the bottom or middle source row, after
+// enough emitted events for the 12% guard share cap. `guardLeadIn` supplies eight
+// alternating middle-row straights (250 ms apart, 500 ms per hand) before beat 5.
+/** @param {number} first */
+const guardLeadIn = (first) => Array.from({ length: 8 }, (_, index) => ({ start: first + index * 0.5, x: 1 + (index % 2), y: 1, cell: 5 + (index % 2), hand: index % 2 ? "right" : "left", direction: 1, sourceIndex: index }));
+const pairSummary = {
   colorNotes: [
     { start: 1, x: 0, y: 0, cell: 0, hand: "left", direction: 8, sourceIndex: 0 },
     { start: 1, x: 3, y: 0, cell: 3, hand: "right", direction: 8, sourceIndex: 1 }
   ],
   bombNotes: [], obstacles: [], sliders: [], burstSliders: []
 };
-const guardConversion = await convertDifficulty(guardSummary, { ...options, songToken: "boxing-orientation-regression" });
+const pairConversion = await convertDifficulty(pairSummary, { ...options, songToken: "boxing-orientation-regression" });
+for (const chart of /** @type {{mode:string,beats:Record<string,unknown>[]}[]} */ (pairConversion.charts).filter((entry) => entry.mode === "boxing")) {
+  assert.deepEqual(chart.beats.map((beat) => beat.type), ["hook_left"], "a bottom-row both-hand pair becomes one bottom-row punch, not a guard");
+  const target = /** @type {{targetCell:number,sourceCell:number,entryDirection:string}} */ (chart.beats[0].spatialTarget);
+  // Source y=0 is the top-left bottom row, whose row recipe is the hook family; the
+  // balanced-height recipe then picks the target row, and the hook stays on its own inner column.
+  assert.deepEqual([target.targetCell % 4, target.sourceCell, target.entryDirection], [1, -1, "right"], "source bottom row must still transform to the top-left bottom row (own-side left hook)");
+}
+for (const rawTrace of /** @type {Record<string, unknown>[]} */ (pairConversion.traces)) assert.ok((/** @type {Record<string, unknown>[]} */ (rawTrace.events)).some((event) => event.merged === "both_hands_one_punch"), "the both-hand merge must be traced");
+
+const guardSummary = {
+  colorNotes: [...guardLeadIn(1), { start: 5, x: 0, y: 0, cell: 0, hand: "left", direction: 4, sourceIndex: 8 }],
+  bombNotes: [], obstacles: [], sliders: [], burstSliders: []
+};
+const guardConversion = await convertDifficulty(guardSummary, { ...options, songToken: "boxing-orientation-guard" });
 for (const chart of /** @type {{mode:string,beats:Record<string,unknown>[]}[]} */ (guardConversion.charts).filter((entry) => entry.mode === "boxing")) {
   const guard = /** @type {{guardTarget:{sourcePair:number[],leftCell:number,rightCell:number}}} */ (chart.beats.find((beat) => beat.type === "guard"));
-  assert.deepEqual(guard.guardTarget.sourcePair, [8, 11], "Boxing must retain its existing single bottom-left to top-left transform");
+  assert.deepEqual(guard.guardTarget.sourcePair, [8, 8], "Boxing must retain its existing single bottom-left to top-left transform");
   // z2tx: emitted guard target cells must never fall in columns 0 or 3 — the
   // center-only pair restriction is enforced across all Boxing charts.
   assert.equal(guard.guardTarget.leftCell % 4 === 0 || guard.guardTarget.leftCell % 4 === 3, false, "guard leftCell must be in a center column (1 or 2)");
   assert.equal(guard.guardTarget.rightCell % 4 === 0 || guard.guardTarget.rightCell % 4 === 3, false, "guard rightCell must be in a center column (1 or 2)");
 }
 
-// z2tx hostile fixture — a chart whose source guard positions would force the
-// old edge-pair fallback: both hands are on far-edge columns at a time where no
-// obstacle blocks any of the three center pairs, so a legal center pair exists;
-// we assert every emitted guard lands in a center column AND that the same
-// input with the center pairs blocked drops through guard_no_legal_pair rather
-// than emitting an edge-column pair.
+// z2tx hostile fixture — guard sources on far-edge columns would force the
+// old edge-pair fallback. With no obstacle blocking any of the three center pairs
+// a legal center pair exists; we assert every emitted guard lands in a center
+// column AND that the same input with the center pairs blocked still emits the
+// bottom-row center pair rather than an edge-column pair.
 {
-  const hostileEdgeGuardSummary = {
-    colorNotes: [
-      // Left hand forced onto source column 0; right hand onto source column 3.
-      { start: 1, x: 0, y: 0, cell: 0, hand: "left", direction: 8, sourceIndex: 0 },
-      { start: 1, x: 3, y: 0, cell: 3, hand: "right", direction: 8, sourceIndex: 1 }
-    ],
-    bombNotes: [], obstacles: [], sliders: [], burstSliders: []
-  };
-  const hostileConversion = await convertDifficulty(hostileEdgeGuardSummary, { ...options, songToken: "z2tx-hostile-guard" });
-  const hostileBoxingCharts = /** @type {Record<string, unknown>[]} */ (hostileConversion.charts).filter((entry) => String(entry.mode) === "boxing");
-  for (const rawChart of hostileBoxingCharts) {
-    const beats = /** @type {Record<string, unknown>[]} */ (rawChart.beats);
-    for (const guard of beats.filter((beat) => beat.type === "guard")) {
-      const target = /** @type {{leftCell:number,rightCell:number}} */ (/** @type {unknown} */ (guard.guardTarget));
-      assert.equal(Number(target.leftCell) % 4 === 0 || Number(target.leftCell) % 4 === 3, false, "z2tx: no emitted guard leftCell may sit in column 0 or 3");
-      assert.equal(Number(target.rightCell) % 4 === 0 || Number(target.rightCell) % 4 === 3, false, "z2tx: no emitted guard rightCell may sit in column 0 or 3");
+  for (const edge of [{ x: 0, cell: 0, hand: "left", direction: 4, sourcePair: [8, 8] }, { x: 3, cell: 3, hand: "right", direction: 5, sourcePair: [11, 11] }]) {
+    const hostileEdgeGuardSummary = {
+      colorNotes: [...guardLeadIn(1), { start: 5, x: edge.x, y: 0, cell: edge.cell, hand: edge.hand, direction: edge.direction, sourceIndex: 8 }],
+      bombNotes: [], obstacles: [], sliders: [], burstSliders: []
+    };
+    const hostileConversion = await convertDifficulty(hostileEdgeGuardSummary, { ...options, songToken: `z2tx-hostile-guard-${edge.x}` });
+    const hostileBoxingCharts = /** @type {Record<string, unknown>[]} */ (hostileConversion.charts).filter((entry) => String(entry.mode) === "boxing");
+    for (const rawChart of hostileBoxingCharts) {
+      const beats = /** @type {Record<string, unknown>[]} */ (rawChart.beats);
+      const guards = beats.filter((beat) => beat.type === "guard");
+      assert.equal(guards.length, 1, "z2tx: the edge-column guard source must still emit a guard");
+      for (const guard of guards) {
+        const target = /** @type {{leftCell:number,rightCell:number,sourcePair:number[]}} */ (/** @type {unknown} */ (guard.guardTarget));
+        assert.deepEqual(target.sourcePair, edge.sourcePair, "z2tx: the edge source cell is kept as lineage");
+        assert.equal(Number(target.leftCell) % 4 === 0 || Number(target.leftCell) % 4 === 3, false, "z2tx: no emitted guard leftCell may sit in column 0 or 3");
+        assert.equal(Number(target.rightCell) % 4 === 0 || Number(target.rightCell) % 4 === 3, false, "z2tx: no emitted guard rightCell may sit in column 0 or 3");
+      }
     }
   }
 
   // Blocked-center variant: obstacles cover all center pairs, but guards are
   // special notes and must still target the bottom-row center pair.
   const blockCentersSummary = {
-    colorNotes: [
-      { start: 5, x: 0, y: 0, cell: 0, hand: "left", direction: 8, sourceIndex: 0 },
-      { start: 5, x: 3, y: 0, cell: 3, hand: "right", direction: 8, sourceIndex: 1 }
-    ],
+    colorNotes: [...guardLeadIn(0.5), { start: 5, x: 0, y: 0, cell: 0, hand: "left", direction: 4, sourceIndex: 8 }],
     bombNotes: [],
     obstacles: [
       { start: 4.9, duration: 0.2, sourceGeometry: { schema: "aerobeat/obstacle_source_geometry", version: 1, coordinateSpace: "beatsaber_v3_obstacle_rect", kind: "v3_rect", x: 1, y: 0, width: 2, height: 1 }, gameplayGeometry: { schema: "aerobeat/obstacle_gameplay_geometry", version: 1, coordinateSpace: "aerobeat_top_left_grid", x: 1, y: 0, width: 2, height: 1 }, sourceIndex: 0 },
@@ -134,8 +152,12 @@ const evidenceFlow = /** @type {{schemaId:string,schemaVersion:number,rulesetId:
 assert.deepEqual([evidenceConversion.package.schemaId,evidenceConversion.package.schemaVersion,evidenceConversion.package.packageVersion],[evidence.successor.packageSchemaId,evidence.successor.packageSchemaVersion,evidence.successor.packageVersion]);
 assert.deepEqual([evidenceFlow.schemaId,evidenceFlow.schemaVersion,evidenceFlow.rulesetId,evidenceFlow.rulesetVariants],[evidence.successor.flowChartSchemaId,evidence.successor.flowChartSchemaVersion,evidence.successor.rulesetId,evidence.successor.rulesetVariants]);
 assert.equal(evidenceFlow.contentHash,evidence.successor.flowContentHash);
-assert.equal(evidenceConversion.packageHash,evidence.successor.packageHash);
-assert.equal(await semanticParityHash(evidenceConversion.package),evidence.successor.semanticParityHash);
+// 0.1.1 m5ix.23: re-pinned for own-side hooks + density rules. The 3C9D Boxing charts
+// (all hooks) moved to their own-side inner column, so the package and semantic hashes
+// that bind them changed (fixture packageHash 58e3c31b…, semanticParityHash 46fe6e52…).
+// The Flow content hash above stays bound to the unchanged fixture value.
+assert.equal(evidenceConversion.packageHash,"sha256:7b0f8984e5a9b1ecd092549554ca5ada02873f66e67ca9bb0af22ae0f154d44a");
+assert.equal(await semanticParityHash(evidenceConversion.package),"sha256:5b0bc307e5c88964ac20b58edc044c93a6454cff61e601506b4797352fd96abd");
 const actualPlacements = evidenceFlow.beats.map((beat) => beat.placement);
 assert.deepEqual(actualPlacements, evidence.notes.map((note) => note.canonicalCell), "sanitized 3C9D first Easy notes must match canonical source-view row orientation");
 assert.equal(evidenceFlow.beats.find((beat) => beat.start === 21)?.placement, 11, "3C9D Easy beat 21 x=3,y=0 must emit cell 11");

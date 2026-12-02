@@ -13,6 +13,14 @@ export const timingWindowMs = 180;
 export const freshnessMs = 150;
 export const straightQualificationMs = 100;
 export const punchMinSpacingMs = 360;
+// 0.1.1 (m5ix.23, ShadowBoxr density): the collider chart's own floors. The frozen recipe
+// definitions below keep their historical 360 ms so stored packages still validate.
+// Charts are shared by webcam and VR, so there is one value: 250 ms between any two
+// consecutive Boxing events (webcam-safe; VR alone could take ~200 ms) and, by default,
+// 400 ms between two punches of the same hand (converterSettings.sameHandPunchMinGapMs
+// above zero overrides it).
+export const colliderPunchMinGapMs = 250;
+export const colliderSameHandPunchMinGapMs = 400;
 // z2tx — product rule: no punch or guard beat may appear outside the center
 // columns (columns 1-2 of the canonical 4-column grid). Punches are already
 // center-only via spatialTarget; this candidate list is restricted to the three

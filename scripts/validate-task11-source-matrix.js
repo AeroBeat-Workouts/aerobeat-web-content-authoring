@@ -37,10 +37,17 @@ const encoder = new TextEncoder();
 const audioBytes = Uint8Array.from([65, 69, 82, 79, 66, 69, 65, 84, 11]);
 const audioHash = await prefixedSha256(audioBytes);
 const results = {};
+// 0.1.1 m5ix.23: simultaneous both-hand notes (including the pinned v2 reversed-hand pair at beat 9) now merge into ONE punch,
+// and guards come only from a single up-left/up-right (direction 4/5) note on the bottom or middle row. The pinned v2 input
+// stays unchanged; each format's beatmap gets one supplementary synthetic guard note appended here instead. Its source cell
+// (x=1,y=0 → top-left cell 9) sits 0/2 subcells from the fixed bottom-row guard pair [9,10], so radius 1 rejects and radius 2
+// accepts it. The eight punches at beats 1-9 precede it, so the 12% guard share cap admits it, and the beat 9 punch is a straight,
+// not an uppercut.
+const supplementaryGuard = Object.freeze({ beat: 12, x: 1, y: 0, color: 0, direction: 4 });
 for (const format of ["v2", "v3", "v4"]) {
   const formatFixture = fixture.formats[format];
   assert.match(formatFixture.sourceVersionHash, /^[0-9a-f]{40}$/u, "synthetic source version identity must retain BeatSaver SHA-1 shape");
-  const difficultyBytes = encoder.encode(JSON.stringify(formatFixture.beatmap));
+  const difficultyBytes = encoder.encode(JSON.stringify(withSupplementaryGuard(format, formatFixture.beatmap)));
   const difficultyHash = await prefixedSha256(difficultyBytes);
   const expectedIds = [
     `ab-chart-task-11-${format}-boxing-collider-hard`,
@@ -107,6 +114,22 @@ for (const format of ["v2", "v3", "v4"]) {
           assert.ok(target.leftCell % 4 <= 2 && target.rightCell % 4 >= 2 && target.leftCell % 4 <= target.rightCell % 4, "every guard keeps its hand on its side");
           assert.equal(Object.hasOwn(target, "crossed"), false);
           assert.equal(Object.hasOwn(guard, "modifier"), false);
+          assert.equal(guard.start, supplementaryGuard.beat, "only the single up-diagonal low-row note may become a guard");
+          assert.deepEqual(target.sourcePair, [9, 9], "a single-note guard uses its one source cell for both sides of sourcePair");
+        }
+        // 0.1.1 m5ix.23: both-hand groups (beat 8 same-side, beat 9 reversed-hand) become one punch owning both source notes, never a guard or a crossed target.
+        for (const pairBeat of [8, 9]) {
+          const merged = chart.beats.filter((beat) => beat.start === pairBeat);
+          assert.equal(merged.length, 1, `${format} both-hand group at beat ${pairBeat} must become exactly one Boxing event`);
+          assert.match(String(merged[0].type), /^(straight|hook|uppercut)_(left|right)$/u, `${format} both-hand group at beat ${pairBeat} must be a punch`);
+          assert.equal((/** @type {string[]} */ (merged[0].sourceEventIds)).length, 2, `${format} merged punch at beat ${pairBeat} must own both source notes`);
+        }
+        for (const hook of chart.beats.filter((beat) => String(beat.type).startsWith("hook_"))) {
+          const spatial = /** @type {{targetCell:number,entryDirection:string,sourceCell:number}} */ (hook.spatialTarget);
+          const left = hook.type === "hook_left";
+          assert.equal(spatial.targetCell % 4, left ? 1 : 2, `${format} ${String(hook.type)} must target its own side's inner column`);
+          assert.equal(spatial.entryDirection, left ? "right" : "left");
+          assert.equal(spatial.sourceCell, -1);
         }
         const types = new Set(chart.beats.map((beat) => beat.type));
         for (const type of ["straight_left", "straight_right", "hook_left", "hook_right", "uppercut_left", "uppercut_right"]) assert.equal(types.has(type), true, `${format} must cover ${type}`);
@@ -209,7 +232,11 @@ async function assertStaleProfileResponse() {
 }
 
 async function assertGuardRadiusSubcellDifference() {
-  const summary={colorNotes:[{start:1,cell:4,hand:"left",direction:8,sourceIndex:0},{start:1,cell:5,hand:"right",direction:8,sourceIndex:1}],bombNotes:[],obstacles:[{start:1,duration:0.5,sourceGeometry:{schema:"aerobeat/obstacle_source_geometry",version:1,coordinateSpace:"beatsaber_v3_obstacle_rect",kind:"v3_rect",x:0,y:1,width:1,height:1},gameplayGeometry:{schema:"aerobeat/obstacle_gameplay_geometry",version:1,coordinateSpace:"aerobeat_top_left_grid",x:0,y:1,width:1,height:1},sourceIndex:0}],sliders:[],burstSliders:[]};
+  // 0.1.1 m5ix.23: a both-hand pair is now one punch, so the guard comes from one up-left (direction 4) note. Eight alternating
+  // middle-row straights (250 ms apart, 500 ms per hand) precede it so the 12% guard share cap admits it; the obstacle still coincides.
+  /** @param {number} guardCell */
+  const summaryFor=(guardCell)=>({colorNotes:[...Array.from({length:8},(_,index)=>({start:1+index*0.5,cell:index%2===0?5:6,hand:index%2===0?"left":"right",direction:8,sourceIndex:index})),{start:5,cell:guardCell,hand:"left",direction:4,sourceIndex:8}],bombNotes:[],obstacles:[{start:5,duration:0.5,sourceGeometry:{schema:"aerobeat/obstacle_source_geometry",version:1,coordinateSpace:"beatsaber_v3_obstacle_rect",kind:"v3_rect",x:0,y:1,width:1,height:1},gameplayGeometry:{schema:"aerobeat/obstacle_gameplay_geometry",version:1,coordinateSpace:"aerobeat_top_left_grid",x:0,y:1,width:1,height:1},sourceIndex:0}],sliders:[],burstSliders:[]});
+  const summary=summaryFor(5);
   const base={difficulty:/** @type {const} */("Hard"),songToken:"profile-guard-radius",songName:"Profile Guard Radius",bpm:120,noteJumpMovementSpeed:10,noteJumpStartBeatOffset:1,spawnTiming:deriveBeatSaberSpawnTiming(120,10,1),sourceProvider:"synthetic",sourceId:"profile-guard-radius",sourceVersionHash:"0".repeat(40),sourceInfoFormat:/** @type {const} */("v2"),sourceInfoVersion:"2.1.0",sourceInfoHash:syntheticHash,sourceDifficultyPath:"Hard.dat",sourceBeatmapFormat:/** @type {const} */("v3"),sourceBeatmapVersion:"3.3.0",sourceDifficultyHash:syntheticHash,notePalette:null};
   const legacy=await convertDifficulty(summary,base);const canonical=await convertDifficulty(summary,{...base,converterProfile:canonicalConverterProfile});const reach=await convertDifficulty(summary,{...base,converterProfile:prototypeReachConverterProfile});
   // Compare the unchanged no-knee collider without double-counting the second chart.
@@ -217,6 +244,9 @@ async function assertGuardRadiusSubcellDifference() {
   assert.equal(guards(legacy),1,"no-profile conversion must preserve unrestricted legacy guard relocation");
   assert.equal(guards(canonical),0,"radius 1 subcell must reject an adjacent 4x3-cell relocation because its center displacement is 2 subcells");
   assert.equal(guards(reach),0,"radius 2 subcells must reject a row 1 to fixed bottom-row relocation of 4 subcells");
+  const bottom=summaryFor(1);
+  assert.equal(guards(await convertDifficulty(bottom,{...base,converterProfile:canonicalConverterProfile})),0,"radius 1 subcell must reject a bottom-row source whose right guard hand moves 2 subcells");
+  assert.equal(guards(await convertDifficulty(bottom,{...base,converterProfile:prototypeReachConverterProfile})),1,"radius 2 subcells must accept a bottom-row source within 2 subcells of the fixed guard pair");
 }
 
 async function assertMaterialProfileDifference() {
@@ -245,6 +275,15 @@ async function assertMaterialProfileDifference() {
   // identical to legacy rather than materially different. Asserting the old
   // "must increase" property would test a feature that no longer exists.
   assert.equal(reachTotal, legacyTotal, `reachAllowanceSubcells no longer gates emission (${legacyTotal} legacy vs ${reachTotal} reach)`);
+}
+
+/** Append the supplementary single-note guard source in the format's own encoding without mutating the pinned fixture. @param {string} format @param {Record<string, unknown>} beatmap */
+function withSupplementaryGuard(format, beatmap) {
+  const copy = /** @type {Record<string, Record<string, unknown>[]>} */ (structuredClone(beatmap)); const { beat, x, y, color, direction } = supplementaryGuard;
+  if (format === "v2") copy._notes.push({ _time: beat, _lineIndex: x, _lineLayer: y, _type: color, _cutDirection: direction });
+  else if (format === "v3") copy.colorNotes.push({ b: beat, x, y, c: color, d: direction });
+  else { copy.colorNotes.push({ b: beat, i: copy.colorNotesData.length }); copy.colorNotesData.push({ x, y, c: color, d: direction }); }
+  return copy;
 }
 
 /** @param {string} format @param {string} version @param {Uint8Array} difficultyBytes @param {Uint8Array} audio */

@@ -30,18 +30,46 @@ const boxing = /** @type {{prototype: Record<string, unknown>, beats: Record<str
 assert.equal(boxing.length, 2);
 assert.equal(boxing[1].prototype.rulesetId, "boxing_collider_knee_v1");
 const collider = boxing[0];
-const goldenGuard = collider.beats.find((beat) => beat.type === "guard");
-assert.ok(goldenGuard, "the sanitized historical source still produces a guard");
-const goldenTarget = /** @type {{leftCell:number,rightCell:number,sourcePair:number[]}} */ (goldenGuard.guardTarget);
-assert.deepEqual(goldenTarget.sourcePair, [6, 5], "preserve reversed source as neutral, hash-bound lineage");
-assert.deepEqual([goldenTarget.leftCell, goldenTarget.rightCell], [9, 10], "current authoring keeps opposite-source guards on their own sides");
-assert.equal(Object.hasOwn(goldenTarget, "crossed"), false);
-assert.equal(Object.hasOwn(goldenGuard, "modifier"), false);
+// 0.1.1 m5ix.23: re-pinned for own-side hooks + density rules. The historical
+// sanitized source's simultaneous both-hand pair (beat 4, reversed cells 6/5)
+// is now ONE alternating punch, never a guard; the fixture's source input and
+// historical Godot expectations stay frozen and are compared below.
+assert.equal(collider.beats.some((beat) => beat.type === "guard"), false, "a both-hand source pair no longer produces a guard");
+const goldenMerged = /** @type {Record<string, unknown>} */ (collider.beats.find((beat) => beat.start === 4));
+assert.equal(goldenMerged.type, "straight_right", "the historical both-hand pair merges into one punch on the hand that keeps alternation");
+assert.deepEqual(goldenMerged.sourceEventIds, ["note-003", "note-004"], "the merged punch keeps both source notes as lineage");
+assert.equal(Object.hasOwn(goldenMerged, "modifier"), false);
+const colliderTrace = /** @type {{events: Record<string, unknown>[], optimizer: Record<string, unknown>}} */ (first.traces[0]);
+assert.ok(colliderTrace.events.some((entry) => entry.action === "emit" && entry.start === 4 && entry.merged === "both_hands_one_punch"), "the trace must record the both-hand merge");
+const goldenHook = /** @type {Record<string, unknown>} */ (collider.beats.find((beat) => beat.type === "hook_left"));
+assert.deepEqual(goldenHook.spatialTarget, { targetCell: 9, acceptedSubcells: [34, 35, 42, 43], sourceCell: -1, entryDirection: "right" }, "a left hook lands on its own side, inner column, with no start cell");
+for (const removed of ["selectedStableIds", "priorityOrder"]) assert.equal(Object.hasOwn(colliderTrace.optimizer, removed), false, `the trace optimizer record no longer carries ${removed}`);
+assert.deepEqual([colliderTrace.optimizer.punchMinGapMs, colliderTrace.optimizer.sameHandPunchMinGapMs, colliderTrace.optimizer.guardShareCap, colliderTrace.optimizer.simultaneousHands], [250, 400, 0.12, "one_punch"]);
+// Guard geometry and lineage stay covered by a synthetic single-note guard: eight
+// alternating straights (one every 250 ms, 500 ms per hand) satisfy the 12% guard
+// share cap, then a single up-left note on the middle row (source cell 6) becomes
+// a guard whose sourcePair repeats that cell and whose targets stay on their own sides.
+const singleGuardSummary = { colorNotes: [...Array.from({ length: 8 }, (_, index) => ({ start: 1 + index * 0.5, cell: 5 + (index % 2), hand: index % 2 ? "right" : "left", direction: 1, sourceIndex: index })), { start: 5, cell: 6, hand: "left", direction: 4, sourceIndex: 8 }, { start: 5.2, cell: 5, hand: "left", direction: 1, sourceIndex: 9 }], bombNotes: [], obstacles: [], sliders: [], burstSliders: [] };
+const singleGuard = await convertDifficulty(singleGuardSummary, { ...options, songToken: "single-guard" });
+for (const chart of /** @type {{beats: Record<string, unknown>[]}[]} */ (singleGuard.charts.filter((chart) => chart.mode === "boxing"))) {
+  const guards = chart.beats.filter((beat) => beat.type === "guard");
+  assert.equal(guards.length, 1, "a single low-row up-diagonal note after enough emitted events produces a guard");
+  const guardTarget = /** @type {{leftCell:number,rightCell:number,sourcePair:number[]}} */ (guards[0].guardTarget);
+  assert.deepEqual(guardTarget.sourcePair, [6, 6], "a single-note guard binds its one source cell on both sides as neutral, hash-bound lineage");
+  assert.deepEqual([guardTarget.leftCell, guardTarget.rightCell], [9, 10], "current authoring keeps guard targets on their own sides");
+  assert.equal(Object.hasOwn(guardTarget, "crossed"), false);
+  assert.equal(Object.hasOwn(guards[0], "modifier"), false);
+}
 assert.deepEqual(collider.prototype.modifiers, []);
 assert.equal(collider.prototype.rulesetId, "boxing_collider_v1");
 assert.equal(Object.hasOwn(collider.prototype, "recipeId"), false, "collider prototype carries no conversion recipe identity");
-assert.deepEqual(collider.beats.map((beat) => beat.type), golden.godotExpected.rowTypes);
-assert.deepEqual(collider.beats.map((beat) => beat.eventId), golden.godotExpected.rowEventIds);
+// 0.1.1 m5ix.23: re-pinned for own-side hooks + density rules. Only the historical
+// guard slot (index 3) changes; every other row type and event ID still matches the
+// frozen historical Godot reference.
+const rowTypes = [...golden.godotExpected.rowTypes]; rowTypes[3] = "straight_right";
+const rowEventIds = [...golden.godotExpected.rowEventIds]; rowEventIds[3] = "boxing-straight-right-75a4f53e3d46";
+assert.deepEqual(collider.beats.map((beat) => beat.type), rowTypes);
+assert.deepEqual(collider.beats.map((beat) => beat.eventId), rowEventIds);
 assert.equal(golden.webSemanticParityHash,"sha256:8266e55e54f65dcb9d5949decfa993707581401869f15bc58cf4d134ad9d0daa","historical package-v3 semantic golden must remain frozen compatibility evidence");
 const flowChart=/** @type {{schemaId:string,schemaVersion:number,mode:string,rulesetId:string,rulesetVariants:string[],notePalette:unknown,beats:unknown[],contentHash:string}|undefined} */ (/** @type {Record<string,unknown>[]} */ (first.package.charts).find((chart)=>chart.mode==="flow"));
 assert.ok(flowChart,"v6 package must contain one Flow chart");
@@ -56,14 +84,20 @@ assert.equal(flowChart.contentHash,await prefixedSha256(canonicalJson({beats:flo
 const firstPackage=/** @type {Record<string,unknown>} */(first.package),firstSource=/** @type {Record<string,unknown>} */(firstPackage.source),firstTrace=/** @type {Record<string,unknown>} */(firstPackage.conversionTrace);
 assert.deepEqual(firstSource.spawnTiming,deriveBeatSaberSpawnTiming(golden.bpm,10,1));
 assert.equal(canonicalJson(firstTrace.spawnTiming),canonicalJson(firstSource.spawnTiming));
-assert.equal(await semanticParityHash(first.package), "sha256:1ecb2a63036a95a1c87f8f85f2150302cffd552661143dbf14190c812da4966c", "dual-variant browser semantic hash must bind both Boxing variants, separate from historical Godot proof");
-assert.equal(first.packageHash, "sha256:6650490ba4fc840d3053db644f86fcc7f325910380cabb4a20dcf7275d8f0c10", "dual-variant package hash must bind both Boxing charts");
-assert.equal(collider.prototype.contentHash, "sha256:b16d70cb578d3acb9e13220af8137e23297e8526777389e09d09eba03e911dce", "next-version Boxing hash must bind the new guard geometry");
+// 0.1.1 m5ix.23: re-pinned for own-side hooks + density rules (semantic 1ecb2a63…, package 6650490b…, Boxing content b16d70cb…).
+assert.equal(await semanticParityHash(first.package), "sha256:f7401f5e936243bf8086c3f2b303ccb2f9294be89ace5c44b2770b26409fa9b0", "dual-variant browser semantic hash must bind both Boxing variants, separate from historical Godot proof");
+assert.equal(first.packageHash, "sha256:382003ab59b12839f4db4cc7a9056e87bc9d54b07c35933084394286a84da0eb", "dual-variant package hash must bind both Boxing charts");
+assert.equal(collider.prototype.contentHash, "sha256:8c21a17ca3ed85d52045748273f549ece3f3d9adc2ad74b44567e747710f0ca2", "next-version Boxing hash must bind the merged punch and own-side hook geometry");
 assert.notEqual(first.sourceHash, golden.godotExpected.sourceHash, "language-specific numeric JSON hash must not be presented as Godot hash parity");
 assert.equal((await validateAuthoredPackage(first.package)).valid, true);
 const guardReservationSummary = { colorNotes: [{ start: 1, cell: 5, hand: "left", direction: 8, sourceIndex: 0 }, { start: 1, cell: 6, hand: "right", direction: 8, sourceIndex: 1 }, { start: 1.2, cell: 5, hand: "left", direction: 8, sourceIndex: 2 }], bombNotes: [], obstacles: [], sliders: [], burstSliders: [] };
 const guardReservation = await convertDifficulty(guardReservationSummary, { ...options, songToken: "guard-reservation" });
-assert.ok(guardReservation.traces.every((trace) => (/** @type {{events: Record<string, unknown>[]}} */ (trace)).events.some((entry) => entry.reason === "guard_window_reserved_before_optimizer")));
+// 0.1.1 m5ix.23: the pre-optimizer guard reservation is gone. The pair merges into one
+// punch, and the 250 ms event floor still drops a punch 100 ms after it.
+assert.ok(guardReservation.traces.every((trace) => (/** @type {{events: Record<string, unknown>[]}} */ (trace)).events.some((entry) => entry.merged === "both_hands_one_punch" && entry.start === 1)));
+assert.ok(guardReservation.traces.every((trace) => (/** @type {{events: Record<string, unknown>[]}} */ (trace)).events.some((entry) => entry.reason === "event_min_gap" && entry.start === 1.2)));
+// A real guard keeps its window: the punch 100 ms after the synthetic guard drops on the event floor.
+assert.ok(singleGuard.traces.every((trace) => (/** @type {{events: Record<string, unknown>[]}} */ (trace)).events.some((entry) => entry.reason === "event_min_gap" && entry.start === 5.2)), "no punch may crowd a guard inside the event floor");
 
 for (const format of /** @type {const} */ (["v2", "v3", "v4"])) {
   const fixture = syntheticDifficulty(format);

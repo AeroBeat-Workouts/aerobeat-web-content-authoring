@@ -39,14 +39,47 @@ const unreachable = await convertDifficulty({ ...empty, colorNotes: [{ start: 0,
 // security assertion covered the retired reach allowance; the guarantee it
 // protected (no free subcell from a zero time budget) no longer applies.
 assert.ok(Array.isArray(unreachable.charts), "zero-time punch still converts after reachability removal");
-const guardWindow = await convertDifficulty({ ...empty, colorNotes: [
-  { start: 1, cell: 5, hand: "left", direction: 8, sourceIndex: 0 }, { start: 1, cell: 6, hand: "right", direction: 8, sourceIndex: 1 },
-  { start: 1.36, cell: 5, hand: "left", direction: 8, sourceIndex: 2 }, { start: 1.361, cell: 6, hand: "right", direction: 8, sourceIndex: 3 }
+// 0.1.1 m5ix.23: the +180 ms guard reservation was retired with the 360 ms optimizer. The
+// replacement safety floor is inclusive: two consecutive Boxing events exactly 250 ms apart
+// are both kept, 249 ms apart the later one drops as event_min_gap. Hands alternate so the
+// 400 ms same-hand floor is never the cause (bpm 120: 0.5 beat = 250 ms, 0.498 beat = 249 ms).
+const eventFloor = await convertDifficulty({ ...empty, colorNotes: [
+  { start: 1, cell: 5, hand: "left", direction: 8, sourceIndex: 0 }, { start: 1.5, cell: 6, hand: "right", direction: 8, sourceIndex: 1 },
+  { start: 2, cell: 5, hand: "left", direction: 8, sourceIndex: 2 }, { start: 2.498, cell: 6, hand: "right", direction: 8, sourceIndex: 3 }
 ] }, conversionOptions);
-assert.ok(guardWindow.traces.every((trace) => traceEvents(trace).some((event) => eventHasSource(event,"note-002") && event.reason === "guard_window_reserved_before_optimizer")), "exact +180ms guard boundary must reserve punches");
-assert.ok(guardWindow.traces.every((trace) => !traceEvents(trace).some((event) => eventHasSource(event,"note-003") && event.reason === "guard_window_reserved_before_optimizer")), "outside guard boundary must not be mislabeled reserved");
+assert.equal(eventFloor.traces.length, 2, "both collider rulesets traced");
+for (const trace of eventFloor.traces) {
+  for (const id of ["note-000", "note-001", "note-002"]) assert.ok(traceEvents(trace).some((event) => eventHasSource(event, id) && event.action === "emit" && event.kind === "punch"), `exact 250ms event boundary must keep ${id}`);
+  assert.ok(traceEvents(trace).some((event) => eventHasSource(event, "note-003") && event.action === "drop" && event.reason === "event_min_gap"), "249ms after an emitted event must drop as event_min_gap");
+  assert.ok(!traceEvents(trace).some((event) => eventHasSource(event, "note-003") && event.action === "emit"), "an event inside the 250ms floor must never be emitted");
+}
+for (const chart of eventFloor.charts.filter((chart) => chart.mode === "boxing")) assert.equal(chartBeats(chart).length, 3, "boxing chart keeps only the floor-respecting punches");
+// Guard-adjacent boundary: guards obey the same inclusive floor in both directions. Eight
+// alternating straight punches 250 ms apart clear the 12% guard-share cap; the guard source is a
+// single up-left (4) note on the middle row (cell 5) not preceded by an uppercut.
+const guardLead = Array.from({ length: 8 }, (_, index) => ({ start: 1 + index * 0.5, cell: index % 2 ? 6 : 5, hand: index % 2 ? "right" : "left", direction: 8, sourceIndex: index }));
+const guardNote = { start: 5, cell: 5, hand: "left", direction: 4, sourceIndex: 8 };
+const guardKept = await convertDifficulty({ ...empty, colorNotes: [...guardLead, guardNote, { start: 5.5, cell: 6, hand: "right", direction: 8, sourceIndex: 9 }] }, conversionOptions);
+const guardClipped = await convertDifficulty({ ...empty, colorNotes: [...guardLead, guardNote, { start: 5.498, cell: 6, hand: "right", direction: 8, sourceIndex: 9 }] }, conversionOptions);
+const guardEarly = await convertDifficulty({ ...empty, colorNotes: [...guardLead, { ...guardNote, start: 4.998 }] }, conversionOptions);
+for (const trace of guardKept.traces) {
+  assert.ok(traceEvents(trace).some((event) => eventHasSource(event, "note-008") && event.action === "emit" && event.kind === "guard"), "guard exactly 250ms after a punch must be kept");
+  assert.ok(traceEvents(trace).some((event) => eventHasSource(event, "note-009") && event.action === "emit" && event.kind === "punch"), "punch exactly 250ms after a guard must be kept");
+}
+for (const trace of guardClipped.traces) {
+  assert.ok(traceEvents(trace).some((event) => eventHasSource(event, "note-008") && event.action === "emit" && event.kind === "guard"), "guard boundary fixture must still emit its guard");
+  assert.ok(traceEvents(trace).some((event) => eventHasSource(event, "note-009") && event.action === "drop" && event.reason === "event_min_gap"), "punch 249ms after a guard must drop as event_min_gap");
+}
+for (const trace of guardEarly.traces) assert.ok(traceEvents(trace).some((event) => eventHasSource(event, "note-008") && event.action === "drop" && event.reason === "event_min_gap"), "guard 249ms after a punch must drop as event_min_gap");
+for (const result of [eventFloor, guardKept, guardClipped, guardEarly]) for (const chart of result.charts.filter((chart) => chart.mode === "boxing")) {
+  const starts = chartBeats(chart).filter((beat) => beat.type !== "obstacle_checkpoint").map((beat) => Number(beat.start) * 500);
+  assert.ok(starts.every((ms, index) => index === 0 || ms - starts[index - 1] + 0.0001 >= 250), "no two consecutive emitted Boxing events may be closer than 250ms");
+}
 
-const crossed = await convertDifficulty({ ...empty, colorNotes: [{ start: 2, cell: 6, hand: "left", direction: 8, sourceIndex: 0 }, { start: 2, cell: 5, hand: "right", direction: 8, sourceIndex: 1 }] }, { ...conversionOptions, modifiers: ["no_squats", "no_squats"] });
+// 0.1.1 m5ix.23: both-hand groups now merge into one punch, so the guard comes from a single
+// up-left note authored on the opposite (right-hand) side, after the same eight-punch lead.
+const crossed = await convertDifficulty({ ...empty, colorNotes: [...guardLead, { start: 5, cell: 6, hand: "left", direction: 4, sourceIndex: 8 }] }, { ...conversionOptions, modifiers: ["no_squats", "no_squats"] });
+assert.ok(crossed.charts.filter((chart) => chart.mode === "boxing").every((chart) => chartBeats(chart).some((beat) => beat.type === "guard")), "crossed-source fixture must author a guard to tamper with");
 for (const chart of crossed.charts.filter((chart) => chart.mode === "boxing")) assert.deepEqual((/** @type {Record<string, unknown>} */ (chart.prototype)).modifiers, ["no_squats"]);
 const tamperedModifiers = structuredClone(crossed.package); tamperedModifiers.charts[0].prototype.modifiers = ["crossed_guard", "no_squats"];
 assert.ok((await validateAuthoredPackage(tamperedModifiers)).issues.some((issue) => issue.code === "prototype_modifiers_invalid"), "retired modifier cannot enter a chart even with a valid hash");
@@ -240,6 +273,8 @@ async function workerRequest(difficultyBytes){const hash=await prefixedSha256(di
 function eventHasSource(event,sourceId){return Array.isArray(event.sourceEventIds)&&event.sourceEventIds.includes(sourceId);}
 /** @param {Record<string, unknown>} trace */
 function traceEvents(trace){return /** @type {Record<string, unknown>[]} */ (trace.events);}
+/** @param {{beats?: unknown}} chart */
+function chartBeats(chart){return /** @type {Record<string, unknown>[]} */ (chart.beats);}
 /** @param {string} code */
 function hasCode(code){return(error)=>Boolean(error&&typeof error==="object"&&error.code===code);}
 /** @param {string} key @param {Record<string, unknown>} packageValue @param {string} packageHash @param {{path:string,bytes:Uint8Array}[]} assets */
