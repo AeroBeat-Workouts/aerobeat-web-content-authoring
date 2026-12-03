@@ -45,8 +45,10 @@ export function createAeroWebContentAuthoringService(options = {}) {
   const freshnessTokens = new WeakMap();
   const freshness = Object.freeze({
     // Capture BEFORE preparation, then check after preparation and at activation.
-    // This tracks official writes only, NOT raw IndexedDB edits. Generic reads
-    // remain authoritative wherever raw persisted-data tamper checks are needed.
+    // Approved song-to-song reuse is of already-verified owned snapshots while
+    // official persisted identity matches. Mismatch/unsupported uses strict load.
+    // Raw IndexedDB edits are outside this cache's threat model; generic strict
+    // reads and their tamper checks remain unchanged.
     async capture() {
       assertOpen();
       const identity = await persistence[persistenceFreshness]();
