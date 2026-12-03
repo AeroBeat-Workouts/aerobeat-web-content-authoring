@@ -3,6 +3,7 @@
 import { isObstacleGameplayGeometry, isObstacleGridMask, isObstacleSourceGeometry, maximumObstaclesPerChart } from "@aerobeat/web-contracts/obstacle-contracts";
 import { isAuthoredNotePalette } from "@aerobeat/web-contracts/note-palette-contracts";
 import { canonicalJson, canonicalJsonSteps, cloneData, deepFreeze, isPlainRecord } from "./canonical.js";
+import { runCooperatively as cooperativeRead } from "./cooperative.js";
 import { flowChartSchemaId, flowChartSchemaVersion, flowCollidersRulesetId, flowGridRulesetId, hasExactFlowRulesetVariants } from "./flow-contract.js";
 
 export const authoringDatabaseName = "aerobeat-web-content-authoring";
@@ -209,22 +210,6 @@ async function listIndexedDbCollections(database) {
   catch (error) { throw boundedStorageError(error, "storage_record_invalid", "Stored authoring data is invalid"); }
 }
 
-/** @template T @param {Generator<void | true, T, unknown>} steps @returns {Promise<T>} */
-async function cooperativeRead(steps) {
-  let resumedAt = performance.now(), step = steps.next();
-  while (!step.done) {
-    if (step.value === true || performance.now() - resumedAt >= 8) {
-      await new Promise((resolve) => {
-        const channel = new MessageChannel();
-        channel.port1.onmessage = () => { channel.port1.close(); channel.port2.close(); resolve(undefined); };
-        channel.port2.postMessage(null);
-      });
-      resumedAt = performance.now();
-    }
-    step = steps.next();
-  }
-  return step.value;
-}
 /** @param {StoredPackageRecord[]} values */
 function* packageListSteps(values) {
   const summaries = [];

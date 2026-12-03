@@ -8,6 +8,8 @@
 //
 // Encoding matches bsgen: `-c:a libvorbis -q:a <quality>` from 32-bit float PCM.
 
+import { runCooperatively } from "./cooperative.js";
+
 /**
  * @typedef {{
  *   load: (o: {coreURL: string, wasmURL: string}) => Promise<unknown>,
@@ -37,7 +39,7 @@ export function createFfmpegWasmVorbisEncoder({ createFFmpeg, coreURL, wasmURL }
     const channels = pcm.channels.length;
     const frames = pcm.channels[0]?.length ?? 0;
     const interleaved = new Float32Array(frames * channels);
-    for (let i = 0; i < frames; i += 1) for (let c = 0; c < channels; c += 1) interleaved[i * channels + c] = pcm.channels[c][i];
+    await runCooperatively(interleaveSteps(pcm.channels, frames, interleaved));
     await ff.writeFile("in.f32", new Uint8Array(interleaved.buffer));
     const code = await ff.exec(["-f", "f32le", "-ar", String(pcm.sampleRate), "-ac", String(channels), "-i", "in.f32",
       "-c:a", "libvorbis", "-q:a", String(quality), "-f", "ogg", "out.ogg"]);
@@ -48,4 +50,14 @@ export function createFfmpegWasmVorbisEncoder({ createFFmpeg, coreURL, wasmURL }
     if (typeof out === "string") throw new Error("ffmpeg.wasm returned text, expected bytes");
     return out;
   };
+}
+
+/** @param {Float32Array[]} planar @param {number} frames @param {Float32Array} interleaved */
+function* interleaveSteps(planar, frames, interleaved) {
+  const channels = planar.length;
+  for (let start = 0; start < frames; start += 4096) {
+    const end = Math.min(start + 4096, frames);
+    for (let i = start; i < end; i += 1) for (let c = 0; c < channels; c += 1) interleaved[i * channels + c] = planar[c][i];
+    yield;
+  }
 }

@@ -10,7 +10,7 @@ import { authoringPersistenceNamespace, createIndexedDbPersistenceAdapter, creat
 import { semanticParityHash } from "./parity.js";
 import { prepareAllStandardSourceMaterials, prepareSourceMaterial } from "./source-material.js";
 import { createBrowserAuthoringWorkerAdapter, createInlineAuthoringWorkerAdapter } from "./worker-protocol.js";
-import { validateAuthoredPackage } from "./validator.js";
+import { validateAuthoredPackage, validateBoxingPreviewPackage } from "./validator.js";
 import { createAuthoredNotePalette, flowPaletteReference, verifySourceNotePalette } from "./note-palette.js";
 import { verifyBeatSaberSpawnTiming } from "./spawn-timing.js";
 
@@ -185,7 +185,7 @@ export function createAeroWebContentAuthoringService(options = {}) {
       assertOpen();
       const record = await requireRecord(handle);
       const existing = record.package;
-      const validation = await validateAuthoredPackage(existing);
+      const validation = await validateBoxingPreviewPackage(existing);
       if (!validation.valid || validation.packageHash !== record.packageHash) throw authoringError("package_invalid", "Stored package failed validation");
       const source = existing.source;
       const options = normalizeRequestOptions({ difficulty: source.difficulty, converterSettings });
@@ -239,7 +239,7 @@ export function createAeroWebContentAuthoringService(options = {}) {
       const updated = /** @type {{charts:Record<string,unknown>[],conversionTrace:{boxing:unknown[]},packageId:string}} */ (cloneData(existing));
       updated.charts = updated.charts.map((chart) => chart.mode === "boxing" ? /** @type {Record<string,unknown>} */ (cloneData(byId.get(String(chart.chartId)).chart)) : chart);
       updated.conversionTrace.boxing = regenerated.map((result) => cloneData(result.trace));
-      const verified = await validateAuthoredPackage(updated);
+      const verified = await validateBoxingPreviewPackage(updated);
       if (!verified.valid || !verified.packageHash) throw authoringError("boxing_reprocess_invalid", "Regenerated Boxing chart failed package validation");
       assertOpen();
       // Preserve original package and collection references. This is a private, ephemeral

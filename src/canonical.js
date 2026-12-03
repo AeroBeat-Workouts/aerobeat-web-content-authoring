@@ -20,7 +20,7 @@ export function canonicalJson(value) {
  * @param {unknown} value
  * @param {Set<object>} [seen]
  * @returns {Generator<void, string, unknown>}
- * @internal Same serializer; only the IndexedDB read driver yields host tasks.
+ * @internal Same serializer; the public wrapper always drains immediately.
  */
 export function* canonicalJsonSteps(value, seen = new Set()) {
   if (value === null || typeof value === "boolean" || typeof value === "string") {

@@ -20,6 +20,7 @@ import { sha256Hex } from "@aerobeat/web-hash";
 import { prefixedSha256 } from "./canonical.js";
 import { validateAuthoredPackage } from "./validator.js";
 import { exportAuthoredPackage } from "./export.js";
+import { runCooperatively } from "./cooperative.js";
 
 export const generatedAudioManifestSchema = "aerobeat/generated-audio-manifest";
 export const generatedAudioManifestEntry = "aerobeat-generation.json";
@@ -94,17 +95,33 @@ function isOggVorbis(bytes) {
  * @returns {PcmAudio}
  */
 export function applyGeneratedAudioEdits(pcm, edits) {
+  const steps = generatedAudioEditSteps(pcm, edits);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/** @param {PcmAudio} pcm @param {GeneratedAudioEdits} edits */
+function* generatedAudioEditSteps(pcm, edits) {
   const lead = Math.round(edits.leadSeconds * pcm.sampleRate);
   const gain = edits.gainDb ? 10 ** (edits.gainDb / 20) : 1;
   const ceiling = 0.891;
-  const channels = pcm.channels.map((source) => {
+  // Preserve channel order, unequal lengths and sparse channel arrays.
+  const channels = pcm.channels.map((source) => source);
+  for (let c = 0; c < channels.length; c += 1) {
+    if (!(c in channels)) continue;
+    const source = channels[c];
     const out = new Float32Array(lead + source.length);
-    for (let i = 0; i < source.length; i += 1) {
-      const v = source[i] * gain;
-      out[lead + i] = gain === 1 ? v : Math.max(-ceiling, Math.min(ceiling, v));
+    for (let start = 0; start < source.length; start += 4096) {
+      const end = Math.min(start + 4096, source.length);
+      for (let i = start; i < end; i += 1) {
+        const v = source[i] * gain;
+        out[lead + i] = gain === 1 ? v : Math.max(-ceiling, Math.min(ceiling, v));
+      }
+      yield;
     }
-    return out;
-  });
+    channels[c] = out;
+  }
   return Object.freeze({ sampleRate: pcm.sampleRate, channels });
 }
 
@@ -153,7 +170,7 @@ export async function assembleGeneratedPackage({ chartsZip, audio, decode, encod
     if (!decode || !encodeVorbis) {
       throw new GeneratedAssemblyError("encoder_required", "these charts need edited audio; supply decode and encodeVorbis");
     }
-    const edited = applyGeneratedAudioEdits(await decode(audio), manifest.edits);
+    const edited = await runCooperatively(generatedAudioEditSteps(await decode(audio), manifest.edits));
     song = await encodeVorbis(edited, { quality: manifest.encode.quality });
   }
 
@@ -186,7 +203,7 @@ export async function renderGeneratedSong({ bundle, audio, decode, encodeVorbis 
   if (!decode || !encodeVorbis) {
     throw new GeneratedAssemblyError("encoder_required", "these charts need edited audio; supply decode and encodeVorbis");
   }
-  const edited = applyGeneratedAudioEdits(await decode(audio), manifest.edits);
+  const edited = await runCooperatively(generatedAudioEditSteps(await decode(audio), manifest.edits));
   return { song: await encodeVorbis(edited, { quality: manifest.encode.quality }), manifest };
 }
 
