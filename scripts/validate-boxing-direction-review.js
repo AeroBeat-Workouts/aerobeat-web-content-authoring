@@ -1,7 +1,7 @@
 // @ts-check
 // Private reconstructed comparison; exercise the real converter and validator, not a simulator.
 import assert from "node:assert/strict";
-import { canonicalJson, convertDifficulty, deriveBeatSaberSpawnTiming, reprocessBoxingChart, validateAuthoredPackage } from "../src/index.js";
+import { canonicalJson, convertDifficulty, createAeroWebContentAuthoringService, createInlineAuthoringWorkerAdapter, deriveBeatSaberSpawnTiming, reprocessBoxingChart, validateAuthoredPackage } from "../src/index.js";
 
 const hash = `sha256:${"0".repeat(64)}`;
 const bpm = 120;
@@ -62,4 +62,42 @@ for (const event of denseEvents) {
   assert.equal(event.start, notes[0].start);
 }
 assert.deepEqual((await validateAuthoredPackage(denseResult.package)).issues, []);
-console.log("Direction review: all 9 directions / source row0,1,2; default/Flow/webcam identity; private IDs; unchanged timing floors and emit/drop source metadata PASS");
+// Existing product import seam: service → actual inline Worker → validator → persistence.
+// No alternate conversion/export path, and the cached selection preview must retain review IDs.
+const mapBytes = new TextEncoder().encode(JSON.stringify({ version: "3.3.0", colorNotes: colorNotes.map((note) => ({ b: note.start, x: note.x, y: note.y, c: note.color, d: note.direction })), bombNotes: [], obstacles: [], sliders: [], burstSliders: [] }));
+const audioBytes = new Uint8Array([1, 2, 3, 4]);
+const entries = new Map([["info.dat", new TextEncoder().encode("{}")], ["expert.dat", mapBytes], ["song.ogg", audioBytes]]);
+const bundle = {
+  manifest: { schemaId: "aerobeat.beatsaver-source-manifest.v2", infoFormatMajor: 2, infoFormat: "v2", infoVersion: "2.1.0", infoPath: "Info.dat", hashInputPaths: ["Expert.dat"], songName: "Direction Review", songSubName: "", songAuthorName: "AeroBeat", levelAuthorName: "AeroBeat", audioPath: "song.ogg", coverPath: "", bpm, previewStartSeconds: 0, previewDurationSeconds: 0, difficulties: [{ characteristic: "Standard", difficulty: "Expert", difficultyRank: 7, path: "Expert.dat", beatMapFormatMajor: 3, beatMapFormat: "v3", beatMapVersion: "3.3.0", notePalette: null, noteJumpMovementSpeed: 10, noteJumpStartBeatOffset: 1 }], entries: [], archiveBytes: 0, expandedBytes: 0 },
+  listEntryPaths() { return ["Info.dat", "Expert.dat", "song.ogg"]; },
+  /** @param {string} path */
+  readEntry(path) { return Uint8Array.from(/** @type {Uint8Array} */ (entries.get(path.toLowerCase()))); }
+};
+const honest = createInlineAuthoringWorkerAdapter();
+/** @type {Record<string, unknown>[]} */ const requests = [];
+const service = createAeroWebContentAuthoringService({ now: () => 1, worker: { kind: "inline", async convert(request, runtime) { requests.push(structuredClone(/** @type {Record<string, unknown>} */ (request))); return honest.convert(request, runtime); }, destroy() { honest.destroy(); } } });
+const importOptions = { sourceProvider: "synthetic", sourceId: "304ea-fixture", sourceVersionHash: "0".repeat(40), includeAudio: true, cacheSourceEntries: true };
+const storedRow = await service.convertAllStandardAndPersist(bundle, importOptions);
+const storedFalse = await service.convertAllStandardAndPersist(bundle, { ...importOptions, reviewBoxingDirectionFamilies: false });
+assert.equal(canonicalJson(storedFalse), canonicalJson(storedRow), "service false preserves default collection/handles");
+const storedReview = await service.convertAllStandardAndPersist(bundle, { ...importOptions, reviewBoxingDirectionFamilies: true });
+assert.notEqual(storedReview.collection.collectionId, storedRow.collection.collectionId, "normal batch collection identity separates review from row");
+assert.notEqual(storedReview.defaultPackage.packageId, storedRow.defaultPackage.packageId);
+const loadedReview = await service.loadPackage(storedReview.defaultPackage.handle);
+const loadedRow = await service.loadPackage(storedRow.defaultPackage.handle);
+const loadedCharts = /** @type {Record<string, unknown>[]} */ (loadedReview.package.charts);
+const rowCharts = /** @type {Record<string, unknown>[]} */ (loadedRow.package.charts);
+for (const index of [0, 1, 3]) assert.equal(canonicalJson(loadedCharts[index]), canonicalJson(rowCharts[index]));
+assert.match(String(loadedCharts[2].chartId), /-review-direction-boxing-collider-vr-expert$/u);
+assert.deepEqual(await service.readAsset(storedReview.defaultPackage.handle, "song.ogg"), audioBytes, "existing shared audio path is preserved");
+const preview = await service.reprocessBoxing(storedReview.defaultPackage.handle, { guardSpacing: 0.25 });
+assert.equal(canonicalJson(preview.package), canonicalJson(loadedReview.package), "ordinary cached selection preview retains direction family and exact identity");
+const singleReview = await service.convertAndPersist(bundle, { ...importOptions, difficulty: "Expert", reviewBoxingDirectionFamilies: true });
+assert.equal(canonicalJson(singleReview.package), canonicalJson(loadedReview.package), "single import and normal batch import use identical opted-in conversion");
+await assert.rejects(() => service.convertAllStandardAndPersist(bundle, { ...importOptions, reviewBoxingDirectionFamilies: /** @type {boolean} */ (/** @type {unknown} */ ("yes")) }), /boolean/u);
+const invalidWorkerRequest = structuredClone(requests.find((request) => /** @type {Record<string, unknown>} */ (request.options).reviewBoxingDirectionFamilies === true));
+assert.ok(invalidWorkerRequest);
+/** @type {Record<string, unknown>} */ (invalidWorkerRequest.options).reviewBoxingDirectionFamilies = "yes";
+await assert.rejects(() => honest.convert(invalidWorkerRequest), /boolean/u);
+service.destroy();
+console.log("Direction review: nine directions/three source rows; unchanged defaults/Flow/webcam/floors; source metadata; existing single/batch import→Worker→persistence/audio and cached preview PASS");

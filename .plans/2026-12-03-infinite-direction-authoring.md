@@ -3,7 +3,7 @@
 Status: source-ready; child aerobeat-web-assembly-wmpi discovered from aerobeat-web-assembly-hjsk. Owner: C19 authoring coder. Parent owns player, review page, publication and physical Quest acceptance.
 
 ## Decision and next check
-Use the existing cut-family classifier only for the VR chart when direct converter option `reviewBoxingDirectionFamilies: true` is supplied. Keep the row recipe's existing height allocation and every selection/spacing/recovery/validation rule. No service/Worker/UI option is added. Source normalized notes remain untouched. Default calls must retain identical bytes; Flow and webcam charts must remain identical even with the private option.
+Use the existing cut-family classifier only for the VR chart when optional `reviewBoxingDirectionFamilies: true` is supplied through the existing import service/Worker or direct converter. Keep the row recipe's existing height allocation and every selection/spacing/recovery/validation rule. Clarification at15:58: extend the same private optional flag through existing service/Worker normalization so the parent's normal import can use it; no parallel authoring path, schema or UI option. Source normalized notes remain untouched. Default calls must retain identical bytes; Flow and webcam charts must remain identical even with the private option.
 
 Base: 8f345677b89e04b276f6f9d8bc0520463986a1d2. Isolated detached worktree only; canonical and kpb9 worktrees are not modified. Dependencies are reused read-only through an isolated node_modules symlink, with no install or dependency edits.
 
@@ -21,13 +21,30 @@ Nonvisual converter slice: screenshots N/A. No browser, remote hardware, install
 
 ## API and integration handoff
 
-Call exported `convertDifficulty(normalizedSummary, { ...existingOptions, reviewBoxingDirectionFamilies: true })`. Or call exported `reprocessBoxingChart(normalizedSummary, optionsWithFlag, "vr")` for just the VR chart/trace. The regular service/Worker path does not propagate this private flag. Direct callers must run existing package validation; never weaken it.
+Call exported `convertDifficulty(normalizedSummary, { ...existingOptions, reviewBoxingDirectionFamilies: true })`. Or call exported `reprocessBoxingChart(normalizedSummary, optionsWithFlag, "vr")` for just the VR chart/trace. The regular service/Worker import path now propagates this private optional boolean: `convertAndPersist` and `convertAllStandardAndPersist` accept it; stored `reprocessBoxing` retains it from the existing explicitly named review VR chart. This supersedes the direct-only initial handoff. Direct callers must run existing package validation; never weaken it.
 
 Default omission or false is byte-identical. Only review package ID gains `-review-direction`; VR chart/set token gains `-review-direction` before the validator-required `-boxing-collider-vr-expert` suffix. VR name explicitly says Reconstructed Direction Review. Use different truthful song tokens for original and bsgen inputs, and the same bsgen token/settings for B and C. VR emit/drop traces carry exact normalized `sourceNotes`, including original x/y/cell/direction/start. Existing group rounding to 0.001 beat remains unchanged, not newly introduced. Source row0 is bottom, row1 middle, row2 top; target geometry remains existing top-left family anchors and balanced height policy, not the historical cut recipe's source-height policy.
 
 Next executable step for C19: use the same cached bsgen304ea Expert normalized input twice, once without the flag (B), once with true (C); use original source input with true (A). Apply walls-off consistently before conversion and select the VR chart only. Reuse existing validator/export/player composition. No cached bsgen source artifact was found by this coder; its location was requested from parent, with no new generation performed. Parent owns browser/composed/Quest validation and visible disclaimer.
 
-## Actual results
+## Existing product import path (clarification15:58)
+
+Parent's approved page reuses `game.importBeatSaverById` and one existing game element. The SDK now threads the same optional boolean through the normal single/batch import → Worker → validation → audio/cache/persistence path. This replaces the initial direct-only limitation. No alternate authoring flow or schema version was created. Both service and Worker reject non-boolean values. False is omitted from Worker requests and preserves default bytes.
+
+Parent owns one forwarding addition to `AeroGame.convertAcquired` at its existing `authoring.convertAllStandardAndPersist` call:
+
+```js
+...(dataValue(raw, "reviewBoxingDirectionFamilies") === true
+  ? { reviewBoxingDirectionFamilies: true } : {}),
+```
+
+Then the existing review page uses `game.importBeatSaverById("304ea", "cdc4954fd328c760e246da7d43e26a6a22157978", { reviewBoxingDirectionFamilies: true })` for A, the same flag for the cached-bsgen C acquisition, and omission for B. Existing source metadata remains truthful; actual original/generated source versions must remain distinct. Do not add this flag to shipping setup/defaults. Existing `gameSetup.obstaclesEnabled = false` is parent's presentation control. Authoring still retains exact source obstacles and all existing obstacle-feasibility rules. Cached selection/lane reprocess detects the explicitly named review VR chart and retains its classifier/ID, otherwise preview would reject its changed ID. Collection identity already binds package hashes, so row/review imports remain separate with no new identity layer.
+
+Extended focused regression PASS through both actual service entrypoints with the real inline Worker: complete audio/cache/persistence, false/default collection identity, row/review separate collections, unchanged Flow/webcam, direct/batch package parity, cached preview byte identity, and service/Worker nonboolean rejection. Existing authoring-service, authoring-batch-service, live-boxing-reprocess, boxing-vr, cooperative-boxing-preview and security suites PASS after the change. Five nonbrowser static checks, syntax and diff checks PASS. Updated affected SDK build PASS:20modules/101ms; authoring205.49kB/gzip50.00kB; conversion-worker-BDyD8zXM.js91.54kB, under `.tmp/comparison/sdk-build-import`.
+
+Actual original304ea normal batch import PASS for Hard/Expert/ExpertPlus, with original source obstacles retained and7,579,555audio bytes resolved via normal shared audio. Row collection `collection:4b187425e4be57ed2c58c45508243d508c6619b20289f6dbd489a40a51210592`; review collection `collection:ef56ca90c6e05b8b7f29a4948864bd9bb52fd20e2eb41770de28de2a544501c3`. Expert review package `ab-songpkg-infinite-cdc4954fd328-expert-review-direction`, hash `sha256:c6c6eb33a1fa8316f4cfce01a7ff877c4c50d45337590a5a013f0341967d952e`, VR chart `ab-chart-infinite-review-direction-boxing-collider-vr-expert`. It has627 VR beats with original obstacles retained (not the earlier637 diagnostic with obstacles removed). Current public runtime package validation PASS; cached preview byte-identical; every emitted punch retains sourceNotes. Local actual import script/log/result/package: `.tmp/comparison/check304ea-service.mjs`, `304ea-service.log`, `304ea-service-results.json`, `304ea-service-direction.json`. This package binds audio, but asset transfer/export/player/browser/Quest proof remain parent's responsibility.
+
+## Actual results (initial direct converter checks)
 
 - Focused new normal-unit regression PASS: nine directions, all source rows, exact metadata, default false/omission identity, Flow/webcam identity, direct reprocess/full conversion parity, distinct VR/package IDs, unchanged optimizer settings and dense-note floors.
 - Existing named relevant tests PASS: guard-spacing, same-hand-punch-gap, boxing-repetition, boxing-knee, boxing-vr, opposite-lane-defaults, live-boxing-reprocess, spawn-timing, plus security-adversarial validation.
@@ -48,4 +65,4 @@ Exact scripts, original archive, normalized-source conversion outputs, logs and 
 
 ## Simplicity review and limits
 
-One optional argument reuses the existing classifier; one existing generation function retains every other rule. No schema, framework, service/UI option, orchestration or new provenance mechanism. Normal trace note evidence is limited to opt-in VR output. Existing recipeHash continues to identify the row-based height-generation recipe, not a claim that review family selection is row-based. Reconstruction limits are deliberately visible in README and chart name; exact ShadowBoxr uppercut/row/sequence fidelity is unknown. No new recording/research campaign, browser, publish or canonical changes occurred.
+One optional argument reuses the existing classifier; one existing generation function retains every other rule. No schema, framework, UI/default option, orchestration or new provenance mechanism. The existing service/Worker now allow one optional boolean, validated with the existing shape checks, to reach the approved converter seam. Normal trace note evidence is limited to opt-in VR output. Existing recipeHash continues to identify the row-based height-generation recipe, not a claim that review family selection is row-based. Reconstruction limits are deliberately visible in README and chart name; exact ShadowBoxr uppercut/row/sequence fidelity is unknown. No new recording/research campaign, browser, publish or canonical changes occurred.

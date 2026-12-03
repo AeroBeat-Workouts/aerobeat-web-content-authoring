@@ -96,10 +96,20 @@ The package retains one Flow `aerobeat.chart.flow.v5` schema version `5`. Its `r
 
 ## Private Infinite direction comparison (not a shipping option)
 
-The direct SDK converter accepts `reviewBoxingDirectionFamilies: true` in
-`convertDifficulty(summary, options)` or `reprocessBoxingChart(summary, options, "vr")`.
-This changes only the VR chart's punch-family classifier. It is deliberately absent
-from service/Worker request normalization and all UI/defaults. Omit it for shipping.
+The existing authoring service accepts the optional boolean
+`reviewBoxingDirectionFamilies: true` in `convertAndPersist(source, options)` or
+`convertAllStandardAndPersist(source, options)`. It passes through the existing
+validated Worker conversion, audio/cache and persistence path. Cached
+`reprocessBoxing(handle, settings)` preserves the explicitly named review VR chart.
+The direct `convertDifficulty(summary, options)` and
+`reprocessBoxingChart(summary, options, "vr")` seams also accept the same flag.
+Only the VR chart's punch-family classifier changes; all UI/defaults stay unchanged.
+Omit it for shipping; false is identical to omission.
+The review assembly can forward the same explicit flag from
+`game.importBeatSaverById(mapId, hash, { reviewBoxingDirectionFamilies: true })`
+to its existing `authoring.convertAllStandardAndPersist` call in `convertAcquired`.
+That one consumer forwarding change is owned by the review-page integrator, not
+this SDK. No second authoring service or manual package rewrite is needed.
 The webcam charts, Flow chart/trace, normalized source hash and existing height
 allocator, timing, density, guard, repetition and recovery rules remain unchanged.
 

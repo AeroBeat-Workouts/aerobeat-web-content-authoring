@@ -16,7 +16,7 @@ import { verifyBeatSaberSpawnTiming } from "./spawn-timing.js";
 
 /** @typedef {ReturnType<typeof createMemoryPersistenceAdapter> | ReturnType<typeof createIndexedDbPersistenceAdapter>} PersistenceAdapter */
 /** @typedef {{kind: string, convert: (request: unknown, runtime?: {signal?: AbortSignal, onProgress?: (progress: number, phase: string) => void}) => Promise<unknown>, destroy: () => void}} WorkerAdapter */
-/** @typedef {{difficulty:string,modifiers:string[],sourceProvider?:string,sourceId?:string,sourceVersionHash?:string,replaceCollectionId?:string,expectedAudioContentHash?:string,expectedDifficultyContentHashes?:Record<string,string>,presentationSuggestion?:Record<string,unknown>,converterProfile?:Record<string,unknown>,converterSettings?:Record<string,unknown>,limits?:Record<string,number>,cacheSourceEntries?:boolean,includeAudio?:boolean,signal?:AbortSignal}} NormalizedRequestOptions */
+/** @typedef {{difficulty:string,modifiers:string[],sourceProvider?:string,sourceId?:string,sourceVersionHash?:string,replaceCollectionId?:string,expectedAudioContentHash?:string,expectedDifficultyContentHashes?:Record<string,string>,presentationSuggestion?:Record<string,unknown>,converterProfile?:Record<string,unknown>,converterSettings?:Record<string,unknown>,limits?:Record<string,number>,cacheSourceEntries?:boolean,includeAudio?:boolean,reviewBoxingDirectionFamilies?:boolean,signal?:AbortSignal}} NormalizedRequestOptions */
 /**
  * Providers whose collection may be replaced in place: BeatSaver, and `local` for a song
  * imported from a ZIP file whose source is rebuilt from the cache written at import time.
@@ -74,7 +74,7 @@ export function createAeroWebContentAuthoringService(options = {}) {
      * Convert, validate and atomically persist one selected source difficulty.
      *
      * @param {unknown} acquired Provider-neutral vendor acquisition/source bundle.
-     * @param {{difficulty: string, sourceProvider?: string, sourceId?: string, sourceVersionHash?: string, replaceCollectionId?: string, expectedAudioContentHash?: string, expectedDifficultyContentHashes?: Readonly<Record<string, string>>, modifiers?: readonly string[], presentationSuggestion?: Readonly<Record<string, unknown>>, converterProfile?: Readonly<Record<string, unknown>>, converterSettings?: Readonly<Record<string, unknown>>, cacheSourceEntries?: boolean, includeAudio?: boolean, limits?: Readonly<Record<string, number>>, signal?: AbortSignal}} requestOptions
+     * @param {{difficulty: string, sourceProvider?: string, sourceId?: string, sourceVersionHash?: string, replaceCollectionId?: string, expectedAudioContentHash?: string, expectedDifficultyContentHashes?: Readonly<Record<string, string>>, modifiers?: readonly string[], presentationSuggestion?: Readonly<Record<string, unknown>>, converterProfile?: Readonly<Record<string, unknown>>, converterSettings?: Readonly<Record<string, unknown>>, cacheSourceEntries?: boolean, includeAudio?: boolean, reviewBoxingDirectionFamilies?: boolean, limits?: Readonly<Record<string, number>>, signal?: AbortSignal}} requestOptions
      */
     async convertAndPersist(acquired, requestOptions) {
       assertOpen();
@@ -104,6 +104,7 @@ export function createAeroWebContentAuthoringService(options = {}) {
             modifiers: [...normalizedOptions.modifiers],
             ...(converterProfile ? { converterProfile: cloneData(converterProfile) } : {}),
             ...(normalizedOptions.converterSettings ? { converterSettings: cloneData(normalizedOptions.converterSettings) } : {}),
+            ...(normalizedOptions.reviewBoxingDirectionFamilies === true ? { reviewBoxingDirectionFamilies: true } : {}),
             ...(normalizedOptions.presentationSuggestion ? { presentationSuggestion: cloneData(normalizedOptions.presentationSuggestion) } : {})
           }
         };
@@ -136,7 +137,7 @@ export function createAeroWebContentAuthoringService(options = {}) {
     /**
      * Convert every exact Standard difficulty sequentially and atomically persist one collection.
      * @param {unknown} acquired
-     * @param {{sourceProvider?: string, sourceId?: string, sourceVersionHash?: string, replaceCollectionId?: string, expectedAudioContentHash?: string, expectedDifficultyContentHashes?: Readonly<Record<string, string>>, modifiers?: readonly string[], presentationSuggestion?: Readonly<Record<string, unknown>>, converterProfile?: Readonly<Record<string, unknown>>, converterSettings?: Readonly<Record<string, unknown>>, cacheSourceEntries?: boolean, includeAudio?: boolean, limits?: Readonly<Record<string, number>>, signal?: AbortSignal}} requestOptions
+     * @param {{sourceProvider?: string, sourceId?: string, sourceVersionHash?: string, replaceCollectionId?: string, expectedAudioContentHash?: string, expectedDifficultyContentHashes?: Readonly<Record<string, string>>, modifiers?: readonly string[], presentationSuggestion?: Readonly<Record<string, unknown>>, converterProfile?: Readonly<Record<string, unknown>>, converterSettings?: Readonly<Record<string, unknown>>, cacheSourceEntries?: boolean, includeAudio?: boolean, reviewBoxingDirectionFamilies?: boolean, limits?: Readonly<Record<string, number>>, signal?: AbortSignal}} requestOptions
      */
     async convertAllStandardAndPersist(acquired, requestOptions) {
       assertOpen();
@@ -170,6 +171,7 @@ export function createAeroWebContentAuthoringService(options = {}) {
               modifiers: [...normalizedOptions.modifiers],
               ...(converterProfile ? { converterProfile: cloneData(converterProfile) } : {}),
               ...(normalizedOptions.converterSettings ? { converterSettings: cloneData(normalizedOptions.converterSettings) } : {}),
+              ...(normalizedOptions.reviewBoxingDirectionFamilies === true ? { reviewBoxingDirectionFamilies: true } : {}),
               ...(normalizedOptions.presentationSuggestion ? { presentationSuggestion: cloneData(normalizedOptions.presentationSuggestion) } : {})
             }
           };
@@ -257,6 +259,8 @@ export function createAeroWebContentAuthoringService(options = {}) {
         sourceBeatmapFormat: source.sourceBeatmapFormat, sourceBeatmapVersion: source.sourceBeatmapVersion,
         sourceDifficultyHash: source.sourceDifficultyHash, converterProfile: source.converterProfile,
         converterSettings: reprocessSettings,
+        // Keep the explicitly named review VR chart during ordinary selection/lane previews.
+        ...(boxingBefore.some((chart) => chart.chartId === `ab-chart-${songToken}-review-direction-boxing-collider-vr-${source.difficulty.toLowerCase()}`) ? { reviewBoxingDirectionFamilies: true } : {}),
         modifiers: oldChart.prototype.modifiers.filter((modifier) => supportedModifiers.includes(modifier)),
         presentationSuggestion: oldChart.presentationSuggestion
       }, variant);
@@ -415,13 +419,13 @@ async function workerResultMatchesManifestFinal(packageValue,manifest,includeAud
 /** @param {unknown} value @returns {Readonly<NormalizedRequestOptions>} */
 function normalizeRequestOptions(value){
   if(!isPlainRecord(value))throw authoringError("request_invalid","Authoring options must be a plain record");
-  const allowed=new Set(["difficulty","sourceProvider","sourceId","sourceVersionHash","expectedAudioContentHash","expectedDifficultyContentHashes","modifiers","presentationSuggestion","converterProfile","converterSettings","cacheSourceEntries","includeAudio","limits","signal"]);
+  const allowed=new Set(["difficulty","sourceProvider","sourceId","sourceVersionHash","expectedAudioContentHash","expectedDifficultyContentHashes","modifiers","presentationSuggestion","converterProfile","converterSettings","cacheSourceEntries","includeAudio","reviewBoxingDirectionFamilies","limits","signal"]);
   for(const key of Reflect.ownKeys(value)){if(typeof key!=="string"||!allowed.has(key)){throw authoringError("request_invalid","Authoring options contain an unknown field");}const descriptor=Object.getOwnPropertyDescriptor(value,key);if(!descriptor||!("value" in descriptor)||!descriptor.enumerable||descriptor.value===undefined)throw authoringError("request_invalid","Authoring options must contain enumerable data properties");}
   const difficulty=dataProperty(value,"difficulty");if(typeof difficulty!=="string"||!difficulty||difficulty.length>64)throw authoringError("request_invalid","Difficulty must be a bounded string");
   /** @type {NormalizedRequestOptions} */
   const result={difficulty,modifiers:[]};
   for(const field of ["sourceProvider","sourceId","sourceVersionHash","expectedAudioContentHash"]){const entry=dataProperty(value,field);if(entry!==undefined){if(typeof entry!=="string"||entry.length>512)throw authoringError("request_invalid",`${field} must be a bounded string`);Object.assign(result,{[field]:entry});}}
-  for(const field of ["cacheSourceEntries","includeAudio"]){const entry=dataProperty(value,field);if(entry!==undefined){if(typeof entry!=="boolean")throw authoringError("request_invalid",`${field} must be a boolean`);Object.assign(result,{[field]:entry});}}
+  for(const field of ["cacheSourceEntries","includeAudio","reviewBoxingDirectionFamilies"]){const entry=dataProperty(value,field);if(entry!==undefined){if(typeof entry!=="boolean")throw authoringError("request_invalid",`${field} must be a boolean`);Object.assign(result,{[field]:entry});}}
   const modifiers=arrayStrings(dataProperty(value,"modifiers")??[],supportedModifiers.length,"modifiers");for(const modifier of modifiers){if(!supportedModifiers.includes(modifier))throw authoringError("request_invalid",`Unsupported modifier ${modifier}`);}result.modifiers=[...new Set(modifiers)].sort();
   for(const field of ["expectedDifficultyContentHashes","limits","presentationSuggestion","converterProfile","converterSettings"]){const entry=dataProperty(value,field);if(entry!==undefined){if(!isPlainRecord(entry))throw authoringError("request_invalid",`${field} must be a plain record`);let encoded;try{encoded=canonicalJson(entry);}catch{throw authoringError("request_invalid",`${field} must contain plain data only`);}if(new TextEncoder().encode(encoded).byteLength>64*1024)throw authoringError("request_invalid",`${field} exceeds the size limit`);Object.assign(result,{[field]:cloneData(entry)});}}
   const converterSettings=dataProperty(result,"converterSettings");
@@ -432,7 +436,7 @@ function normalizeRequestOptions(value){
 /** @param {unknown} value @returns {Readonly<NormalizedRequestOptions>} */
 function normalizeBatchRequestOptions(value){
   if(!isPlainRecord(value))throw authoringError("request_invalid","Batch authoring options must be a plain record");
-  const allowed=new Set(["sourceProvider","sourceId","sourceVersionHash","replaceCollectionId","expectedAudioContentHash","expectedDifficultyContentHashes","modifiers","presentationSuggestion","converterProfile","converterSettings","cacheSourceEntries","includeAudio","limits","signal"]);
+  const allowed=new Set(["sourceProvider","sourceId","sourceVersionHash","replaceCollectionId","expectedAudioContentHash","expectedDifficultyContentHashes","modifiers","presentationSuggestion","converterProfile","converterSettings","cacheSourceEntries","includeAudio","reviewBoxingDirectionFamilies","limits","signal"]);
   /** @type {Record<string, unknown>} */ const narrowed={difficulty:"Easy"};
   for(const key of Reflect.ownKeys(value)){if(typeof key!=="string"||!allowed.has(key))throw authoringError("request_invalid","Batch authoring options contain an unknown field");const descriptor=Object.getOwnPropertyDescriptor(value,key);if(!descriptor||!("value" in descriptor)||!descriptor.enumerable||descriptor.value===undefined)throw authoringError("request_invalid","Batch authoring options must contain enumerable data properties");narrowed[key]=descriptor.value;}
   const replacement=narrowed.replaceCollectionId===undefined?undefined:collectionKey(narrowed.replaceCollectionId);
