@@ -22,14 +22,15 @@ const hostileCases = [
   ["package", "list"], ["package", "get"], ["package", "getForExport"], ["package", "listCollections"],
   ["package", "put"], ["package", "putCollection"], ["package", "delete"], ["package", "deleteCollection"], ["package", "deleteIfToken"],
   ["collection", "listCollections"], ["collection", "getCollection"], ["collection", "delete"], ["collection", "deleteCollection"], ["collection", "deleteIfToken"],
-  ["asset", "get"], ["asset", "getForExport"]
+  ["asset", "get"], ["asset", "getForExport"],
+  ...["refs-invalid", "refs-duplicate", "refs-oversized", "package-and-asset"].flatMap((kind) => [[kind, "get"], [kind, "getForExport"]])
 ];
 for (const [hostileKind, operation] of hostileCases) {
   const name = `callback-hostile-${hostileKind}-${operation}-${Date.now()}-${Math.random()}`;
   await seed(name, hostileKind);
   const before = await inspect(name);
   const adapter = createIndexedDbPersistenceAdapter({ indexedDB, databaseName: name });
-  const expectedMessage = hostileKind === "package" ? "Stored package record shape is invalid" : hostileKind === "collection" ? "Stored collection shape is invalid" : "Stored shared asset shape is invalid";
+  const expectedMessage = hostileKind === "package" || hostileKind === "package-and-asset" ? "Stored package record shape is invalid" : hostileKind === "collection" ? "Stored collection shape is invalid" : hostileKind === "refs-invalid" || hostileKind === "refs-duplicate" ? "Stored asset reference values are invalid" : hostileKind === "refs-oversized" ? "Stored asset references are invalid" : "Stored shared asset shape is invalid";
   const outcome = await settledOnce(invoke(adapter, operation, hostileKind === "package" && (operation === "get" || operation === "getForExport") ? "hostile" : "target"), 1000);
   assert.equal(outcome.status, "rejected", `${hostileKind}/${operation} must reject`);
   assert.equal(outcome.error?.name, "AeroAuthoringStorageError");
@@ -60,12 +61,14 @@ for (const operation of ["list", "listCollections"]) {
   await cooperativeBulkRead(operation, "large");
 }
 
+for (const operation of ["get", "getForExport"]) await cooperativeBulkRead(operation, "large");
+
 await fakeAbortRace("decoder-first");
 await fakeAbortRace("cancellation-first");
 await fakeAbortRace("pre-aborted");
 await fakeAbortRace("post-completion");
 
-console.log(`IndexedDB callback bounding validation passed (${operations.length} valid operations, ${hostileCases.length + 2} hostile operations, 4 cooperative bulk reads including within-record yields after readonly completion, decoder/cancellation first-cause races, exact errors, one settlement/effective abort, bounded time, listener cleanup, ownership, and atomic rollback).`);
+console.log(`IndexedDB callback bounding validation passed (${operations.length} valid operations, ${hostileCases.length + 2} hostile operations, 4 cooperative bulk reads and 2 individual package reads including both copy traversals yielding within-record after one atomic readonly snapshot completes, decoder/cancellation first-cause races, exact errors, one settlement/effective abort, bounded time, listener cleanup, ownership, and atomic rollback).`);
 
 /** @param {string} operation @param {"many"|"large"} size */
 async function cooperativeBulkRead(operation, size) {
@@ -75,6 +78,9 @@ async function cooperativeBulkRead(operation, size) {
   const adapter = createIndexedDbPersistenceAdapter({ indexedDB, databaseName: name });
   await adapter.migrate();
   const originalGetAll = IDBObjectStore.prototype.getAll;
+  const originalGet = IDBObjectStore.prototype.get;
+  const individual = operation === "get" || operation === "getForExport";
+  const traversals = new Map(), yieldedTraversals = new Set(), assetTransactions = new Set();
   const originalObjectStore = IDBTransaction.prototype.objectStore;
   const originalDescriptor = Object.getOwnPropertyDescriptor;
   const OriginalMessageChannel = globalThis.MessageChannel;
@@ -98,7 +104,19 @@ async function cooperativeBulkRead(operation, size) {
     }, { once: true });
     return request;
   };
+  IDBObjectStore.prototype.get = function (...arguments_) {
+    const request = originalGet.apply(this, arguments_);
+    if (individual && this.name === "packages") request.addEventListener("success", () => {
+      largeBeats = request.result.package.charts[0].beats;
+    }, { once: true });
+    if (individual && this.name === "assets") assetTransactions.add(this.transaction);
+    return request;
+  };
   Object.getOwnPropertyDescriptor = function (value, key) {
+    if (individual && Array.isArray(value) && value.length === 4096 && typeof key === "string" && /^(0|[1-9][0-9]*)$/u.test(key)) {
+      if (!traversals.has(value)) traversals.set(value, new Set());
+      traversals.get(value).add(key);
+    }
     if (value === largeBeats && typeof key === "string" && /^(0|[1-9][0-9]*)$/u.test(key)) visited.add(key);
     return originalDescriptor(value, key);
   };
@@ -111,6 +129,7 @@ async function cooperativeBulkRead(operation, size) {
           assert.equal(active.size, 0, `${operation}/${size} must not yield with a readonly transaction outstanding`);
           assert.ok(completed > 0, `${operation}/${size} must complete its read transaction before yielding`);
           yields += 1;
+          for (const [beats, indices] of traversals) if (indices.size > 0 && indices.size < beats.length) yieldedTraversals.add(beats);
           if (largeBeats && visited.size > 0 && visited.size < largeBeats.length) insideRecordYields += 1;
           return post(...arguments_);
         };
@@ -125,7 +144,18 @@ async function cooperativeBulkRead(operation, size) {
     assert.ok(yields > 0, `${operation}/${size} must yield to MessageChannel`);
     if (size === "large") assert.ok(insideRecordYields > 0, `${operation} must yield during traversal of a single large record, not only between records`);
     assert.equal(active.size, 0);
-    assert.equal(outcome.value.length, size === "many" ? 65 : 1);
+    if (individual) {
+      assert.equal(completed, 1, "package and referenced assets must use one readonly transaction");
+      assert.deepEqual(assetTransactions, observed, "asset requests must share the package snapshot transaction");
+      assert.ok(yieldedTraversals.size >= 2, "both original copy and resolve copy must yield within the large record");
+      assert.equal(outcome.value.key, "target");
+      assert.deepEqual(outcome.value.assets[0].bytes, assetBytes);
+      outcome.value.assets[0].bytes[0] = 255;
+      outcome.value.package.songName = "mutated-by-caller";
+      const next = await invoke(adapter, operation);
+      assert.deepEqual(next.assets[0].bytes, assetBytes, "asset bytes remain owned");
+      assert.equal(next.package.songName, "Song", "package data remains owned");
+    } else assert.equal(outcome.value.length, size === "many" ? 65 : 1);
     // Public results own their nested data: mutation must not leak into the next
     // read or change the durable fixture (frozen summaries may reject mutation).
     if (operation === "listCollections") {
@@ -134,12 +164,13 @@ async function cooperativeBulkRead(operation, size) {
       const next = await adapter.listCollections();
       assert.notEqual(next[0].packages[0].packageId, "mutated-by-caller");
       assert.notEqual(next[0].packages, outcome.value[0].packages);
-    } else {
+    } else if (!individual) {
       try { outcome.value[0].songName = "mutated-by-caller"; } catch (error) { assert.ok(error instanceof TypeError); }
       assert.notEqual((await adapter.list())[0].songName, "mutated-by-caller");
     }
   } finally {
     IDBObjectStore.prototype.getAll = originalGetAll;
+    IDBObjectStore.prototype.get = originalGet;
     IDBTransaction.prototype.objectStore = originalObjectStore;
     Object.getOwnPropertyDescriptor = originalDescriptor;
     globalThis.MessageChannel = OriginalMessageChannel;
@@ -273,11 +304,15 @@ function seed(name, hostileKind) {
       const sharedAsset = { contentHash: hash, bytes: assetBytes, byteLength: assetBytes.byteLength };
       if (hostileKind === "package") { packages.put(target); packages.put({ ...record("hostile", "hostile-token"), unknownField: true }); }
       else if (hostileKind === "target-package") packages.put({ ...record("hostile", "hostile-token"), unknownField: true });
+      else if (hostileKind === "package-and-asset") packages.put({ ...target, unknownField: true });
+      else if (hostileKind === "refs-invalid") packages.put({ ...target, assetRefs: [{ path: "media/audio/song.ogg", contentHash: [hash] }] });
+      else if (hostileKind === "refs-duplicate") packages.put({ ...target, assetRefs: [target.assetRefs[0], target.assetRefs[0]] });
+      else if (hostileKind === "refs-oversized") packages.put({ ...target, assetRefs: Array(2049).fill(target.assetRefs[0]) });
       else packages.put(target);
       if (hostileKind === "collection") collections.put({ ...targetCollection, unknownField: true });
       else if (hostileKind !== "target-package") collections.put(targetCollection);
       else collections.put(collection("hostile", "hostile-token"));
-      assets.put(hostileKind === "asset" ? { ...sharedAsset, unknownField: true } : sharedAsset);
+      assets.put(hostileKind === "asset" || hostileKind.startsWith("refs-") || hostileKind === "package-and-asset" ? { ...sharedAsset, unknownField: true } : sharedAsset);
     };
     request.onerror = () => reject(request.error);
     request.onsuccess = () => { request.result.close(); resolve(undefined); };
