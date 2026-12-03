@@ -44,7 +44,7 @@ Public existing map GET downloaded into uncommitted `.tmp/comparison/304ea.zip`.
 - Both authoring package validators and current sibling public runtime package validator PASS. These are SDK-boundary results, NOT browser/installed/Quest proof.
 - The637 events are not all1094 raw notes. Existing chord/tie selection and event/same-hand floors remain active. Row drops:9 same-hand simultaneous,110 event gap,201 same-hand gap. Direction drops:9/108/202 respectively. Family-dependent guard sequence changes explain why identical input does not guarantee identical emitted sets; do not claim same notes. No rejected timing gate was weakened.
 
-Exact scripts, original archive, normalized-source conversion outputs, logs and summary remain local under `.tmp/comparison/`: `check304ea.mjs`, `304ea-{row,direction}.json`, `304ea-results.json`, `304ea.log`, `remaining-unit.log`. Raw archive/audio/output packages are not committed. Parent may reuse them, but must compose shared geometry/player and supply bsgen B/C.
+Exact scripts, original archive, normalized-source conversion outputs, logs and summary remain local under `.tmp/comparison/`: `check304ea.mjs`, `304ea-{row,direction}.json`, `304ea-results.json`, `304ea.log`, `remaining-unit.log`. Raw archive/audio/output packages are not committed. These JSONs are conversion diagnostics without an audio binding, not ready-to-launch exports. Parent must regenerate with the original material's `audioPath`/`audioContentHash` and matching audio asset, compose shared geometry/player, and supply bsgen B/C. Adding that real audio binding changes the final package hash; the hashes above describe only the tested diagnostic options.
 
 ## Simplicity review and limits
 
