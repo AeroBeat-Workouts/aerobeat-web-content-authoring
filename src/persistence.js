@@ -173,7 +173,7 @@ async function getIndexedDbPackage(database,key,allowStale) {
         const hash=valueFor(descriptor&&"value" in descriptor?descriptor.value:undefined,"contentHash");
         if(typeof hash!=="string"||!/^sha256:[0-9a-f]{64}$/u.test(hash))continue;
         const assetRequest=tx.objectStore("assets").get(hash);
-        assetRequest.onsuccess=()=>{if(assetRequest.result)assets.set(hash,assetRequest.result);};
+        assetRequest.onsuccess=guardedIdbCallback(tx,()=>{if(assetRequest.result)assets.set(hash,assetRequest.result);});
       }
     });
     request.onerror=()=>reject(idbStorageError(request.error,"indexeddb_request_failed","IndexedDB package lookup failed"));
