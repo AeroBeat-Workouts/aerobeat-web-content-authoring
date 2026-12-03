@@ -55,12 +55,101 @@ for (const operation of ["delete", "deleteIfToken"]) {
   await remove(name);
 }
 
+for (const operation of ["list", "listCollections"]) {
+  await cooperativeBulkRead(operation, "many");
+  await cooperativeBulkRead(operation, "large");
+}
+
 await fakeAbortRace("decoder-first");
 await fakeAbortRace("cancellation-first");
 await fakeAbortRace("pre-aborted");
 await fakeAbortRace("post-completion");
 
-console.log(`IndexedDB callback bounding validation passed (${operations.length} valid operations, ${hostileCases.length + 2} hostile operations, decoder/cancellation first-cause races, exact errors, one settlement/effective abort, bounded time, listener cleanup, and atomic rollback).`);
+console.log(`IndexedDB callback bounding validation passed (${operations.length} valid operations, ${hostileCases.length + 2} hostile operations, 4 cooperative bulk reads including within-record yields after readonly completion, decoder/cancellation first-cause races, exact errors, one settlement/effective abort, bounded time, listener cleanup, ownership, and atomic rollback).`);
+
+/** @param {string} operation @param {"many"|"large"} size */
+async function cooperativeBulkRead(operation, size) {
+  const name = `callback-bulk-${operation}-${size}-${Date.now()}-${Math.random()}`;
+  await seed(name, size);
+  const before = await inspect(name);
+  const adapter = createIndexedDbPersistenceAdapter({ indexedDB, databaseName: name });
+  await adapter.migrate();
+  const originalGetAll = IDBObjectStore.prototype.getAll;
+  const originalObjectStore = IDBTransaction.prototype.objectStore;
+  const originalDescriptor = Object.getOwnPropertyDescriptor;
+  const OriginalMessageChannel = globalThis.MessageChannel;
+  const originalNow = Object.getOwnPropertyDescriptor(performance, "now");
+  const active = new Set(), observed = new Set(), visited = new Set();
+  let largeBeats, yields = 0, insideRecordYields = 0, completed = 0, clock = 0;
+  // Observe the transaction itself, not just request success: decoding may yield only
+  // after the complete event, when no further IndexedDB requests are needed.
+  IDBTransaction.prototype.objectStore = function (...arguments_) {
+    if (this.mode === "readonly" && !observed.has(this)) {
+      observed.add(this); active.add(this);
+      this.addEventListener("complete", () => { active.delete(this); completed += 1; }, { once: true });
+      this.addEventListener("abort", () => active.delete(this), { once: true });
+    }
+    return originalObjectStore.apply(this, arguments_);
+  };
+  IDBObjectStore.prototype.getAll = function (...arguments_) {
+    const request = originalGetAll.apply(this, arguments_);
+    if (size === "large" && this.name === "packages") request.addEventListener("success", () => {
+      largeBeats = request.result[0].package.charts[0].beats;
+    }, { once: true });
+    return request;
+  };
+  Object.getOwnPropertyDescriptor = function (value, key) {
+    if (value === largeBeats && typeof key === "string" && /^(0|[1-9][0-9]*)$/u.test(key)) visited.add(key);
+    return originalDescriptor(value, key);
+  };
+  globalThis.MessageChannel = class extends OriginalMessageChannel {
+    constructor() {
+      super();
+      for (const port of [this.port1, this.port2]) {
+        const post = port.postMessage.bind(port);
+        port.postMessage = (...arguments_) => {
+          assert.equal(active.size, 0, `${operation}/${size} must not yield with a readonly transaction outstanding`);
+          assert.ok(completed > 0, `${operation}/${size} must complete its read transaction before yielding`);
+          yields += 1;
+          if (largeBeats && visited.size > 0 && visited.size < largeBeats.length) insideRecordYields += 1;
+          return post(...arguments_);
+        };
+      }
+    }
+  };
+  // Force elapsed time without depending on CPU speed or adding a product test API.
+  Object.defineProperty(performance, "now", { configurable: true, value: () => ++clock });
+  try {
+    const outcome = await settledOnce(invoke(adapter, operation), 5000);
+    assert.equal(outcome.status, "fulfilled", `${operation}/${size} must succeed`);
+    assert.ok(yields > 0, `${operation}/${size} must yield to MessageChannel`);
+    if (size === "large") assert.ok(insideRecordYields > 0, `${operation} must yield during traversal of a single large record, not only between records`);
+    assert.equal(active.size, 0);
+    assert.equal(outcome.value.length, size === "many" ? 65 : 1);
+    // Public results own their nested data: mutation must not leak into the next
+    // read or change the durable fixture (frozen summaries may reject mutation).
+    if (operation === "listCollections") {
+      const entry = outcome.value[0].packages[0];
+      try { entry.packageId = "mutated-by-caller"; } catch (error) { assert.ok(error instanceof TypeError); }
+      const next = await adapter.listCollections();
+      assert.notEqual(next[0].packages[0].packageId, "mutated-by-caller");
+      assert.notEqual(next[0].packages, outcome.value[0].packages);
+    } else {
+      try { outcome.value[0].songName = "mutated-by-caller"; } catch (error) { assert.ok(error instanceof TypeError); }
+      assert.notEqual((await adapter.list())[0].songName, "mutated-by-caller");
+    }
+  } finally {
+    IDBObjectStore.prototype.getAll = originalGetAll;
+    IDBTransaction.prototype.objectStore = originalObjectStore;
+    Object.getOwnPropertyDescriptor = originalDescriptor;
+    globalThis.MessageChannel = OriginalMessageChannel;
+    if (originalNow) Object.defineProperty(performance, "now", originalNow);
+    else Reflect.deleteProperty(performance, "now");
+    adapter.destroy();
+    try { assert.deepEqual(await inspect(name), before, `${operation}/${size} must leave stored records and asset bytes unchanged`); }
+    finally { await remove(name); }
+  }
+}
 
 /** @param {"decoder-first"|"cancellation-first"|"pre-aborted"|"post-completion"} mode */
 async function fakeAbortRace(mode) {
@@ -171,6 +260,15 @@ function seed(name, hostileKind) {
       const collections = database.createObjectStore("collections", { keyPath: "collectionId" });
       database.createObjectStore("meta", { keyPath: "key" });
       const target = record("target", "target-token");
+      if (hostileKind === "large") {
+        const beat = target.package.charts[0].beats[0];
+        target.package.charts[0].beats = Array.from({ length: 4096 }, (_, index) => ({ ...beat, start: index * 3, end: index * 3 + 1 }));
+      }
+      if (hostileKind === "many") for (let index = 0; index < 64; index += 1) {
+        const key = `bulk-${String(index).padStart(3, "0")}`;
+        packages.put(record(key, "bulk-token"));
+        collections.put({ ...collection(key, "bulk-token"), collectionId: `collection-${key}` });
+      }
       const targetCollection = collection("target", "target-token");
       const sharedAsset = { contentHash: hash, bytes: assetBytes, byteLength: assetBytes.byteLength };
       if (hostileKind === "package") { packages.put(target); packages.put({ ...record("hostile", "hostile-token"), unknownField: true }); }
