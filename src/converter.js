@@ -46,7 +46,7 @@ const boxingVariants = {
  * Convert one normalized difficulty into three collider Boxing charts (no-knee, knee, VR) plus Flow.
  *
  * @param {Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>} sourceSummary
- * @param {{difficulty: Difficulty, songToken: string, songName: string, bpm: number, noteJumpMovementSpeed: number, noteJumpStartBeatOffset: number, spawnTiming: unknown, sourceProvider: string, sourceId: string, sourceVersionHash: string, sourceInfoFormat: "v2"|"v4", sourceInfoVersion: string|null, sourceInfoHash: string, sourceDifficultyPath: string, sourceBeatmapFormat: "v2"|"v3"|"v4", sourceBeatmapVersion: string|null, sourceDifficultyHash: string, notePalette: unknown, audioPath?: string, audioContentHash?: string, modifiers?: readonly string[], presentationSuggestion?: Readonly<Record<string, unknown>>, converterProfile?: Readonly<Record<string, unknown>>, converterSettings?: Readonly<Record<string, unknown>>}} options
+ * @param {{difficulty: Difficulty, songToken: string, songName: string, bpm: number, noteJumpMovementSpeed: number, noteJumpStartBeatOffset: number, spawnTiming: unknown, sourceProvider: string, sourceId: string, sourceVersionHash: string, sourceInfoFormat: "v2"|"v4", sourceInfoVersion: string|null, sourceInfoHash: string, sourceDifficultyPath: string, sourceBeatmapFormat: "v2"|"v3"|"v4", sourceBeatmapVersion: string|null, sourceDifficultyHash: string, notePalette: unknown, audioPath?: string, audioContentHash?: string, modifiers?: readonly string[], presentationSuggestion?: Readonly<Record<string, unknown>>, converterProfile?: Readonly<Record<string, unknown>>, converterSettings?: Readonly<Record<string, unknown>>, reviewBoxingDirectionFamilies?: boolean}} options
  * @param {(progress: number, phase: string) => void} [onProgress]
  * @returns {Promise<Readonly<{package: DataRecord, packageHash: string, sourceHash: string, charts: DataRecord[], traces: DataRecord[], flowTrace: DataRecord}>>}
  */
@@ -82,7 +82,7 @@ export async function convertDifficulty(sourceSummary, options, onProgress = () 
   const flow = await convertFlowChart(sourceSummary, difficulty, songToken, notePalette);
   Object.assign(flow.trace, { sourceHash, sourceInfoFormat: options.sourceInfoFormat, sourceInfoVersion: options.sourceInfoVersion, sourceInfoHash: options.sourceInfoHash, sourceDifficultyPath: options.sourceDifficultyPath, sourceBeatmapFormat: options.sourceBeatmapFormat, sourceBeatmapVersion: options.sourceBeatmapVersion, sourceDifficultyHash, spawnTiming: cloneData(spawnTiming) });
   charts.push(flow.chart);
-  const packageId = `ab-songpkg-${songToken}-${sanitizeToken(options.sourceVersionHash).slice(0, 12)}-${difficulty.toLowerCase()}`;
+  const packageId = `ab-songpkg-${songToken}-${sanitizeToken(options.sourceVersionHash).slice(0, 12)}-${difficulty.toLowerCase()}${options.reviewBoxingDirectionFamilies === true ? "-review-direction" : ""}`;
   const songId = `ab-song-${songToken}`;
   const sets = charts.map((chart) => ({ schemaId: "aerobeat.set.v1", schemaVersion: 1, recordVersion: 1, setId: `ab-set-${String(chart.chartId).replace(/^ab-chart-/u, "")}`, setName: `${titleize(songToken)} ${difficulty} ${titleize(String(chart.mode))}`, songId, chartId: chart.chartId }));
   const durationSec = estimateDuration(charts, bpm);
@@ -135,8 +135,12 @@ export async function convertDifficulty(sourceSummary, options, onProgress = () 
 
 /** Regenerate only the selected difficulty's Boxing chart and trace from normalized source. @param {BoxingVariant} [variantName] */
 export async function reprocessBoxingChart(sourceSummary, options, variantName = "standard") {
-  const variant = boxingVariants[variantName];
-  if (!variant) throw new Error("boxing_variant_invalid");
+  const directionReview = variantName === "vr" && options.reviewBoxingDirectionFamilies === true;
+  const baseVariant = boxingVariants[variantName];
+  if (!baseVariant) throw new Error("boxing_variant_invalid");
+  // Private comparison only: retain the shipping ruleset/height allocator and reuse the
+  // existing cut classifier, not the historical cut recipe's different height policy.
+  const variant = directionReview ? { ...baseVariant, nameSuffix: " VR Reconstructed Direction Review" } : baseVariant;
   const difficulty = normalizeDifficulty(options.difficulty);
   const bpm = options.bpm;
   if (!Number.isFinite(bpm) || bpm <= 0) throw new Error("spawn_timing_bpm_invalid");
@@ -172,9 +176,14 @@ export async function reprocessBoxingChart(sourceSummary, options, variantName =
   const sourceHash = await prefixedSha256(canonicalJson(sourceSummary));
   const rowRecipe = /** @type {DataRecord} */ (recipeDefinitions.find((recipe) => String(recipe.recipeId) === rowFamilyRecipeId) ?? recipeDefinitions[0]);
   const modifiers = normalizeModifiers(options.modifiers ?? []);
-  const generated = await generateEvents(sourceSummary, difficulty, bpm, rowRecipe, modifiers, converterSettings, variant.knees, variant.eventMinGapMs);
+  const generated = await generateEvents(sourceSummary, difficulty, bpm, rowRecipe, modifiers, converterSettings, variant.knees, variant.eventMinGapMs, directionReview ? cutFamilyRecipeId : rowFamilyRecipeId);
+  if (directionReview) {
+    // Keep exact normalized source rows/cells/directions/times on emit AND drop traces.
+    const notes = new Map((sourceSummary.colorNotes ?? []).map((note) => [sourceIds([note], "note")[0], note]));
+    for (const event of generated.trace) Object.assign(event, { sourceNotes: /** @type {string[]} */ (event.sourceEventIds).flatMap((id) => notes.has(id) ? [cloneData(notes.get(id))] : []) });
+  }
   const rulesetId = variant.rulesetId;
-  const chart = await colliderChartFor(generated, rowRecipe, difficulty, sanitizeToken(options.songToken || options.sourceId || "imported"), sourceHash, modifiers, options.presentationSuggestion, converterProfile, variant);
+  const chart = await colliderChartFor(generated, rowRecipe, difficulty, `${sanitizeToken(options.songToken || options.sourceId || "imported")}${directionReview ? "-review-direction" : ""}`, sourceHash, modifiers, options.presentationSuggestion, converterProfile, variant);
   const trace = {
     chartId: chart.chartId, difficulty, bpm, rulesetId, sourceHash,
     contentHash: chart.prototype.contentHash,
@@ -215,7 +224,7 @@ async function colliderChartFor(generated, recipe, difficulty, songToken, source
 }
 
 /** @param {Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>} sourceSummary @param {Difficulty} difficulty @param {number} bpm @param {DataRecord} recipe @param {readonly string[]} modifiers @param {{guardRelocationRadius:number,reachAllowanceSubcells:number,guardSpacing:number,sameHandPunchMinGapMs:number,repeatedPunchSwitchChancePercent:number,repeatedGuardReplaceChancePercent:number,kneeStrikeChancePercent?:number,profileApplied:boolean,uppercutOppositeLane?:boolean,anyOppositeLane?:boolean}} converterSettings */
-async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers, converterSettings, kneeEnabled = false, eventMinGapMs = colliderPunchMinGapMs) {
+async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers, converterSettings, kneeEnabled = false, eventMinGapMs = colliderPunchMinGapMs, familyRecipeId = String(recipe.recipeId)) {
   const trace = [];
   const obstacleWindows = obstaclesFor(sourceSummary.obstacles ?? [], bpm);
   const groups = noteGroups(sourceSummary.colorNotes ?? []);
@@ -233,7 +242,7 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
     if (!group.length) continue;
     const stableId = sourceEventIds.join("+");
     if (!hasBothHands(group) && guardSourceNote(group[0])) { candidates.push({ kind: "guard", start, notes: group, sourceEventIds, stableId, guardRule: "single_up_diagonal_low_row" }); continue; }
-    const note = hasBothHands(group) ? noteForHand(group, "left") : group[0]; const family = familyFor(note, String(recipe.recipeId));
+    const note = hasBothHands(group) ? noteForHand(group, "left") : group[0]; const family = familyFor(note, familyRecipeId);
     const targetRow = targetRowFor(note, family, String(recipe.recipeId), rowCounts);
     rowCounts[targetRow] += 1;
     candidates.push({ kind: "punch", start, note, family, targetRow, sourceEventIds, stableId, ...(hasBothHands(group) ? { bothHands: true, notes: group } : {}) });
@@ -279,7 +288,7 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
     if (candidate.kind === "guard" && candidate.guardRule && previousPunchFamily === "uppercut") {
       // Never a guard straight after an uppercut: the note stays a punch.
       const note = /** @type {DataRecord} */ (/** @type {DataRecord[]} */ (candidate.notes)[0]);
-      const family = familyFor(note, String(recipe.recipeId)); const targetRow = targetRowFor(note, family, String(recipe.recipeId), rowCounts); rowCounts[targetRow] += 1;
+      const family = familyFor(note, familyRecipeId); const targetRow = targetRowFor(note, family, String(recipe.recipeId), rowCounts); rowCounts[targetRow] += 1;
       Object.assign(candidate, { kind: "punch", note, family, targetRow, guardAfterUppercut: true });
     }
     if (candidate.kind === "guard") {
@@ -288,7 +297,7 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
       // Guards stay near ShadowBoxr's share: past guardShareCap of emitted events the note stays a punch.
       if (candidate.guardRule && guardsEmitted + 1 > guardShareCap * (beats.length + 1)) {
         const note = /** @type {DataRecord} */ (/** @type {DataRecord[]} */ (candidate.notes)[0]);
-        const family = familyFor(note, String(recipe.recipeId)); const targetRow = targetRowFor(note, family, String(recipe.recipeId), rowCounts); rowCounts[targetRow] += 1;
+        const family = familyFor(note, familyRecipeId); const targetRow = targetRowFor(note, family, String(recipe.recipeId), rowCounts); rowCounts[targetRow] += 1;
         Object.assign(candidate, { kind: "punch", note, family, targetRow, guardShareCapped: true });
       }
     }
@@ -308,7 +317,7 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
       const other = hand === "left" ? "right" : "left";
       if (handGap(startMs, hand) + 0.0001 < sameHandGapMs && handGap(startMs, other) + 0.0001 >= sameHandGapMs) hand = other;
       const note = noteForHand(notes, hand);
-      Object.assign(candidate, { note, family: familyFor(note, String(recipe.recipeId)), bothHandsPick: hand });
+      Object.assign(candidate, { note, family: familyFor(note, familyRecipeId), bothHandsPick: hand });
     }
     const note = /** @type {DataRecord} */ (candidate.note); let hand = String(note.hand); const family = String(candidate.family);
     // Switch against successful emitted neighbors, not original source neighbors:

@@ -94,6 +94,43 @@ Current output is the reimport-required successor package schema `aerobeat.song-
 
 The package retains one Flow `aerobeat.chart.flow.v5` schema version `5`. Its `rulesetId` is `flow_colliders_v1` and its exact canonical `rulesetVariants` is `["flow_colliders_v1"]`. This is intentionally one array of identities over one authored `beats` array—not two charts or duplicated mutable beat truth. The same single variant appears in the Flow trace. Pre-rename stored packages carrying the historical two-variant Flow Grid bind remain readable but fail closed on load with exact `flow_grid_reimport_required` until reimported. Flow `contentHash` is SHA-256 of canonical `{beats,rulesetId,rulesetVariants,notePalette}`; therefore the Flow hash, trace hash binding, package hash, Worker result hash, export metadata hash, and semantic parity hash all bind `flow_colliders_v1` explicitly. Package `notePalette` is either a hash-authenticated authored song pair with private source provenance or `null`. Flow carries only a package palette reference/hash. Palette identity remains absent from every beat, every Boxing chart/trace identity, and scoring semantics. Downstream runtime may privately apply the one package-effective pair to left/right Boxing punch rendering; authoring does not embed palette fields in Boxing charts, traces, or events.
 
+## Private Infinite direction comparison (not a shipping option)
+
+The direct SDK converter accepts `reviewBoxingDirectionFamilies: true` in
+`convertDifficulty(summary, options)` or `reprocessBoxingChart(summary, options, "vr")`.
+This changes only the VR chart's punch-family classifier. It is deliberately absent
+from service/Worker request normalization and all UI/defaults. Omit it for shipping.
+The webcam charts, Flow chart/trace, normalized source hash and existing height
+allocator, timing, density, guard, repetition and recovery rules remain unchanged.
+
+It reuses the existing cut classifier: direction `0` (up) → uppercut; `2/3`
+(left/right) → hook; `1/4/5/6/7/8` (down, diagonals, dot) → straight for punch
+candidates. Existing low/middle-row single up-diagonal guard selection takes
+precedence, subject to the existing 12% cap and no-guard-after-uppercut rule.
+Both-hand chords still become one alternating punch, using the selected hand's
+source direction. Hooks still point inward. Repetition options, if supplied, keep
+their existing behavior and can override the source-selected family for replaced
+guards; use identical settings for comparisons.
+
+**Reviewer disclaimer:** this is a reconstructed direction control, not an exact
+ShadowBoxr clone. Uppercut, row and sequence exceptions are not fully recovered.
+In particular, the reused helper does not classify up-diagonals as uppercuts.
+Existing source-row coordinates and exact original note times remain available in
+VR emit/drop trace `sourceNotes`; emitted Boxing grouping retains its pre-existing
+0.001-beat rounding and selection floors. Dense notes can be dropped, not shifted
+to evade a floor. Different family sequences can change guard/drop outcomes, so
+identical input does not promise identical emitted note counts.
+
+The opted-in package ID adds `-review-direction`; its VR chart/set token adds
+`-review-direction` before `-boxing-collider-vr-<difficulty>`, and the chart name
+says `VR Reconstructed Direction Review`. Keep the same `songToken` for cached
+bsgen row/direction comparisons, but a different token (for example,
+`beatsaver-304ea` versus `bsgen-304ea`) for original versus generated inputs.
+Keep source provider/id/hash metadata truthful. Existing schemas and VR ruleset
+remain unchanged; never overwrite a stored shipping package with this control.
+Caller owns honest labels, walls-off input selection, validation and package export.
+Run `node scripts/validate-boxing-direction-review.js` for the focused regression.
+
 ## Worker Protocol
 
 The request, message, and nested result protocol is version 2 and uses exact, bounded, job-bound structured-clone-safe shapes containing plain data plus one selected `Uint8Array`. Its `aerobeat.authoring-source.v2` manifest preserves independent Info format/version/path/hash and selected beatmap format/version/path/hash fields, with an explicit difficulty `notePalette` of song authority or `null`; there is no `sourceFormatMajor` alias. Main and Worker independently revalidate the palette shape and exact Info/difficulty hash provenance, and manifest/options identities must agree. It does not require `SharedArrayBuffer`. A real disposable module Worker adapter and deterministic inline fallback are provided. Browser Worker transfer detaches its private request copy rather than the vendor source closure; cancellation, replacement, destruction, malformed messages, and mismatched job IDs settle exactly once.
