@@ -94,6 +94,37 @@ Current output is the reimport-required successor package schema `aerobeat.song-
 
 The package retains one Flow `aerobeat.chart.flow.v5` schema version `5`. Its `rulesetId` is `flow_colliders_v1` and its exact canonical `rulesetVariants` is `["flow_colliders_v1"]`. This is intentionally one array of identities over one authored `beats` array—not two charts or duplicated mutable beat truth. The same single variant appears in the Flow trace. Pre-rename stored packages carrying the historical two-variant Flow Grid bind remain readable but fail closed on load with exact `flow_grid_reimport_required` until reimported. Flow `contentHash` is SHA-256 of canonical `{beats,rulesetId,rulesetVariants,notePalette}`; therefore the Flow hash, trace hash binding, package hash, Worker result hash, export metadata hash, and semantic parity hash all bind `flow_colliders_v1` explicitly. Package `notePalette` is either a hash-authenticated authored song pair with private source provenance or `null`. Flow carries only a package palette reference/hash. Palette identity remains absent from every beat, every Boxing chart/trace identity, and scoring semantics. Downstream runtime may privately apply the one package-effective pair to left/right Boxing punch rendering; authoring does not embed palette fields in Boxing charts, traces, or events.
 
+## Musical variant planning (generation helper)
+
+`bakeMusicalVariantPlan` is exported from the root and
+`@aerobeat/web-content-authoring/musical-variant-planner`. It selects safe,
+beat-aligned cuts from the backend's `audioManifest.musicalAnalysis`, then bakes
+Flow/Boxing alternation (`mixed`), clock10..2 (`ninety`), or adjacent30-degree
+clock steps (`full-circle`). Mixed starts in Flow; both direction plans start
+at12. This helper is **not yet connected to package export or runtime Play**.
+
+Call it with `{analysis,timing,durationMs,occupiedIntervalsMs,policy,variant}`.
+Timing is the existing canonical tempo/stop record. Policy explicitly supplies
+`cueLeadMs`, `recoveryMs`, `maximumShiftMs`, `minimumSpacingMs` and `beatStep`;
+there are no new product defaults. Reservations must be the complete union of
+visible, active and late-judgement spans from every participating chart and
+other activity. Use common timing/policy/reservations across difficulties.
+Unsafe candidates are omitted; no chart notes are removed or rewritten.
+Coincident section/drop timestamps produce one opportunity. Missing evidence
+(`analysis:null`) produces no forced transitions. Source chart seconds already
+contain audio lead-in and are never shifted again.
+
+The result is `{variant,initialState,transitions}`. Each transition carries its
+source candidate identity, cue/cut milliseconds, canonical authored beat and
+next mode/heading state. No runtime detection, per-athlete decisions, combined
+Mixed-plus-direction variants or knee placement is implemented here. A song
+may have no safe transitions. The caller owns package/schema integration and
+must not insert these fields into strict existing packages without that work.
+
+Focused check: `node scripts/validate-musical-variant-planner.js`.
+The bounded computation limits and actual validation are recorded in
+`.plans/2026-12-03-musical-variant-planner.md`.
+
 ## Worker Protocol
 
 The request, message, and nested result protocol is version 2 and uses exact, bounded, job-bound structured-clone-safe shapes containing plain data plus one selected `Uint8Array`. Its `aerobeat.authoring-source.v2` manifest preserves independent Info format/version/path/hash and selected beatmap format/version/path/hash fields, with an explicit difficulty `notePalette` of song authority or `null`; there is no `sourceFormatMajor` alias. Main and Worker independently revalidate the palette shape and exact Info/difficulty hash provenance, and manifest/options identities must agree. It does not require `SharedArrayBuffer`. A real disposable module Worker adapter and deterministic inline fallback are provided. Browser Worker transfer detaches its private request copy rather than the vendor source closure; cancellation, replacement, destruction, malformed messages, and mismatched job IDs settle exactly once.
