@@ -1,7 +1,7 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import { authoringDatabaseVersion, createMemoryPersistenceAdapter } from "../src/index.js";
+import { authoringDatabaseVersion, createAeroWebContentAuthoringService, createMemoryPersistenceAdapter } from "../src/index.js";
 
 const hash = `sha256:${"1".repeat(64)}`;
 const secondHash = `sha256:${"2".repeat(64)}`;
@@ -54,6 +54,46 @@ Object.defineProperty(hostile, "collection", { enumerable: true, get() { getterC
 await assert.rejects(() => adapter.putCollection(/** @type {never} */ (hostile)), hasCode("storage_record_invalid"));
 assert.equal(getterCalls, 0);
 
+const freshnessSymbol = Symbol.for("aerobeat.web-content-authoring.internal-persistence-freshness");
+const service = createAeroWebContentAuthoringService({ persistence: adapter });
+const fresh = service[freshnessSymbol];
+let token = await fresh.capture();
+await adapter.putCollection(batch("warm", [record("warm", "Easy", hash)], hash, audio));
+assert.equal(await fresh.isCurrent(token), false);
+token = await fresh.capture();
+await service.loadPackage("warm");
+assert.equal(await fresh.isCurrent(token), true, "memory warm selection remains current without writes");
+assert.equal(await service.deletePackage("warm"), true);
+assert.equal(await fresh.isCurrent(token), false);
+await assert.rejects(() => service.loadPackage("warm"), hasCode("package_not_found"), "deleted warm package takes generic fallback");
+await adapter.putCollection(batch("replace", [record("old", "Easy", hash)], hash, audio));
+token = await fresh.capture();
+await adapter.putCollection(batch("replace", [record("new", "Hard", hash)], hash, audio), { replaceCollectionId: "replace" });
+assert.equal(await fresh.isCurrent(token), false);
+token = await fresh.capture();
+assert.equal(await service.deleteCollection("replace"), true);
+assert.equal(await fresh.isCurrent(token), false);
+await adapter.put(standaloneRecord("standalone", "Hard"));
+token = await fresh.capture();
+await adapter.put(standaloneRecord("standalone", "Hard"));
+assert.equal(await fresh.isCurrent(token), false, "same-key write with identical supplied token still invalidates");
+token = await fresh.capture();
+assert.equal(await adapter.delete("absent"), false);
+assert.equal(await adapter.deleteCollection("absent"), false);
+assert.equal(await adapter.deleteIfToken("standalone", "wrong"), false);
+await assert.rejects(() => adapter.put(legacyRecord("bad")), hasCode("storage_record_invalid"));
+await assert.rejects(() => adapter.putCollection(batch("cancelled", [record("cancelled", "Hard", hash)], hash, audio), { signal: controller.signal }), hasCode("operation_aborted"));
+await assert.rejects(() => adapter.putCollection(batch("missing", [record("missing", "Hard", hash)], hash, audio), { replaceCollectionId: "missing" }), hasCode("collection_invalid"));
+assert.equal(await fresh.isCurrent(token), true, "failed and no-op writes leave generation intact");
+assert.equal(await adapter.deleteIfToken("standalone", "batch"), true);
+assert.equal(await fresh.isCurrent(token), false);
+const quotaService = createAeroWebContentAuthoringService({ persistence: quota });
+const quotaFresh = quotaService[freshnessSymbol], quotaToken = await quotaFresh.capture();
+await assert.rejects(() => quota.put(standaloneRecord("quota", "Hard")), hasCode("quota_exceeded"));
+assert.equal(await quotaFresh.isCurrent(quotaToken), true, "failed quota write does not invalidate");
+assert.equal(await fresh.isCurrent(quotaToken), false, "foreign service tokens fail closed");
+service.destroy(); quotaService.destroy();
+await assert.rejects(() => fresh.isCurrent(token), hasCode("service_destroyed"));
 assert.equal(authoringDatabaseVersion, 8);
 console.log("Memory DB8 collection/shared-asset and v3 palette-history preservation/list/export/delete/reimport validation passed.");
 

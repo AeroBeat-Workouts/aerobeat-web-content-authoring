@@ -140,7 +140,102 @@ const hostileAdapter=createIndexedDbPersistenceAdapter({indexedDB,databaseName:h
 await assert.rejects(()=>hostileAdapter.list(),hasCode("storage_migration_invalid"),"unknown DB6 shape must fail with one bounded migration error");hostileAdapter.destroy();
 const hostileRaw=await inspectDatabase(hostileName);assert.equal(hostileRaw.version,6,"hostile migration must abort the complete versionchange transaction");assert.equal(hostileRaw.packages.find((row)=>row.key==="valid-before").schemaVersion,6);assert.equal(hostileRaw.packages.find((row)=>row.key==="hostile").unknownHostileField,true);await deleteDatabase(hostileName);
 
-console.log("Fake IndexedDB DB8 collection/shared-asset, non-destructive DB4/DB5/DB6 migration, and v3 palette-history preservation/list/export/delete/reimport validation passed.");
+// Real adapter transactions, two independent adapters/services, and the private
+// consumer seam. No model of the persistence implementation substitutes for it.
+const freshnessName = `official-freshness-${Date.now()}-${Math.random()}`;
+const first = createIndexedDbPersistenceAdapter({ indexedDB, databaseName: freshnessName });
+const other = createIndexedDbPersistenceAdapter({ indexedDB, databaseName: freshnessName });
+const firstService = createAeroWebContentAuthoringService({ persistence: first });
+const otherService = createAeroWebContentAuthoringService({ persistence: other });
+const freshnessSymbol = Symbol.for("aerobeat.web-content-authoring.internal-persistence-freshness");
+const fresh = firstService[freshnessSymbol];
+const otherFresh = otherService[freshnessSymbol];
+assert.equal(await fresh.capture(), null, "pre-marker DB8 must fail closed, without resetting/upgrading the DB");
+await first.putCollection(batch("warm", [record("warm-easy", "Easy", hash), record("warm-hard", "Hard", hash)], hash, bytes));
+let token = await fresh.capture();
+const warm = await firstService.loadPackage("warm-easy");
+assert.equal(await fresh.isCurrent(token), true, "capture before warm and verify after warm");
+assert.equal(await fresh.isCurrent({}), false, "forged/unknown token must take generic fallback");
+assert.equal(await otherFresh.isCurrent(token), false, "tokens belong to their issuing service");
+assert.equal(await fresh.isCurrent(null), false);
+const stableSnapshot = firstService.getSnapshot();
+assert.equal(await otherService.deletePackage("warm-easy"), true);
+assert.equal(firstService.getSnapshot(), stableSnapshot, "snapshot is deliberately not the storage freshness source");
+assert.equal(await fresh.isCurrent(token), false, "other service deletion invalidates cached selection");
+await assert.rejects(() => firstService.loadPackage(warm.handle), hasCode("package_not_found"), "stale token fallback retains deleted-package rejection");
+token = await fresh.capture();
+assert.equal(await otherService.deleteCollection("warm"), true);
+assert.equal(await fresh.isCurrent(token), false, "collection deletion invalidates");
+await assert.rejects(() => firstService.loadPackage("warm-hard"), hasCode("package_not_found"));
+await other.putCollection(batch("replace", [record("old", "Easy", hash)], hash, bytes));
+token = await fresh.capture();
+await other.putCollection(batch("replace", [record("new", "Hard", hash)], hash, bytes), { replaceCollectionId: "replace" });
+assert.equal(await fresh.isCurrent(token), false, "atomic collection replacement invalidates across adapters");
+await assert.rejects(() => firstService.loadPackage("old"), hasCode("package_not_found"));
+assert.equal((await firstService.loadPackage("new")).package.packageId, "package-new");
+token = await fresh.capture();
+await other.put(standaloneRecord("new", "Hard"));
+assert.equal(await fresh.isCurrent(token), false, "official standalone replacement invalidates even with repeated writeToken/hash");
+token = await fresh.capture();
+assert.equal(await other.delete("absent"), false);
+assert.equal(await other.deleteCollection("absent"), false);
+assert.equal(await other.deleteIfToken("new", "wrong-token"), false);
+await assert.rejects(() => other.put(legacyRecord("invalid-write")), hasCode("storage_record_invalid"));
+const aborted = new AbortController(); aborted.abort();
+await assert.rejects(() => other.putCollection(batch("abort", [record("abort", "Hard", hash)], hash, bytes), { signal: aborted.signal }), hasCode("operation_aborted"));
+await assert.rejects(() => other.putCollection(batch("missing", [record("missing", "Hard", hash)], hash, bytes), { replaceCollectionId: "missing" }), hasCode("collection_invalid"));
+assert.equal(await fresh.isCurrent(token), true, "failed/no-op/pre-aborted writes preserve the committed identity");
+// Force a genuine mid-transaction abort via the existing cancellation boundary.
+const midAbort = new AbortController();
+const cancellingFactory = { open(databaseName, version) {
+  const request = indexedDB.open(databaseName, version);
+  request.addEventListener("success", () => {
+    const database = request.result;
+    const nativeTransaction = database.transaction.bind(database);
+    database.transaction = (stores, mode, options) => {
+      const tx = nativeTransaction(stores, mode, options);
+      if (mode === "readwrite") tx.objectStore("meta").get("schema").addEventListener("success", () => midAbort.abort());
+      return tx;
+    };
+  });
+  return request;
+} };
+const cancelling = createIndexedDbPersistenceAdapter({ indexedDB: /** @type {IDBFactory} */ (cancellingFactory), databaseName: freshnessName });
+await assert.rejects(() => cancelling.putCollection(batch("abort-mid", [record("abort-mid", "Hard", hash)], hash, bytes), { signal: midAbort.signal }), hasCode("operation_aborted"));
+assert.equal(await fresh.isCurrent(token), true, "aborted transaction rolls identity and package writes back together");
+assert.equal(await first.get("abort-mid"), null);
+cancelling.destroy();
+// A fresh adapter sees the same persisted identity; no same-service memory epoch.
+const reopened = createIndexedDbPersistenceAdapter({ indexedDB, databaseName: freshnessName });
+assert.equal(await fresh.isCurrent(token), true);
+await reopened.put(standaloneRecord("unrelated", "Easy"));
+assert.equal(await fresh.isCurrent(token), false, "all official writes conservatively invalidate, including unrelated imports");
+token = await fresh.capture();
+assert.equal(await reopened.deleteIfToken("unrelated", "batch"), true);
+assert.equal(await fresh.isCurrent(token), false, "successful stale-job cleanup invalidates");
+await reopened.put(standaloneRecord("legacy-delete", "Easy"));
+token = await fresh.capture();
+assert.equal(await reopened.deleteCollection("legacy:legacy-delete"), true);
+assert.equal(await fresh.isCurrent(token), false, "legacy collection deletion invalidates");
+// Explicit limitation: raw IDB writes bypass official-write identity. The generic
+// storage read still rejects tamper; callers requiring it MUST retain fallback.
+token = await fresh.capture();
+await new Promise((resolve, reject) => {
+  const request = indexedDB.open(freshnessName);
+  request.onsuccess = () => {
+    const database = request.result, tx = database.transaction("packages", "readwrite");
+    const get = tx.objectStore("packages").get("new");
+    get.onsuccess = () => tx.objectStore("packages").put({ ...get.result, unknownHostileField: true });
+    tx.oncomplete = () => { database.close(); resolve(undefined); };
+    tx.onerror = () => reject(tx.error);
+  };
+  request.onerror = () => reject(request.error);
+});
+assert.equal(await fresh.isCurrent(token), true, "token is official-write freshness, NOT a raw-tamper guarantee");
+await assert.rejects(() => firstService.loadPackage("new"), hasCode("storage_record_invalid"), "generic persisted fallback still rejects direct-IDB tamper");
+firstService.destroy(); otherService.destroy(); first.destroy(); other.destroy(); reopened.destroy();
+await deleteDatabase(freshnessName);
+console.log("Fake IndexedDB DB8 collections/migrations and official-write freshness across adapters/services, deletion, replacement, abort/no-op, stale fallback and unchanged generic tamper rejection passed.");
 
 /** @param {string} collectionId @param {ReturnType<typeof record>[]} records @param {string} contentHash @param {Uint8Array} assetBytes */
 function batch(collectionId, records, contentHash, assetBytes) { return { collection: { collectionId, songName: "Song", sourceProvider: "synthetic", sourceId: "song", sourceVersionHash: "version", converterProfileId: "profile", converterProfileHash: "profile-hash", modifierIds: [], packageKeys: records.map((item) => item.key), packages: records.map((item) => ({ packageKey: item.key, packageId: /** @type {string} */ (item.package.packageId), difficultyId: /** @type {string} */ (/** @type {Record<string,unknown>} */ (item.package.source).difficulty), difficultyLabel: /** @type {string} */ (/** @type {Record<string,unknown>} */ (item.package.source).difficulty) })), createdAtMs: 1, schemaVersion: 3, writeToken: "batch" }, packages: records, assets: [{ contentHash, bytes: assetBytes }] }; }

@@ -6,7 +6,7 @@ import { reprocessBoxingChart } from "./converter.js";
 import { parseBeatMapDifficulty } from "./beatmap.js";
 import { supportedModifiers } from "./definitions.js";
 import { exportAuthoredPackage } from "./export.js";
-import { authoringPersistenceNamespace, createIndexedDbPersistenceAdapter, createMemoryPersistenceAdapter } from "./persistence.js";
+import { authoringPersistenceNamespace, createIndexedDbPersistenceAdapter, createMemoryPersistenceAdapter, persistenceFreshness } from "./persistence.js";
 import { semanticParityHash } from "./parity.js";
 import { prepareAllStandardSourceMaterials, prepareSourceMaterial } from "./source-material.js";
 import { createBrowserAuthoringWorkerAdapter, createInlineAuthoringWorkerAdapter } from "./worker-protocol.js";
@@ -41,7 +41,33 @@ export function createAeroWebContentAuthoringService(options = {}) {
   let active = null;
   let snapshot = makeSnapshot("idle-0", "queued", 0, null, null, null, null, null, null);
 
+  /** @type {WeakMap<object, string>} */
+  const freshnessTokens = new WeakMap();
+  const freshness = Object.freeze({
+    // Capture BEFORE preparation, then check after preparation and at activation.
+    // This tracks official writes only, NOT raw IndexedDB edits. Generic reads
+    // remain authoritative wherever raw persisted-data tamper checks are needed.
+    async capture() {
+      assertOpen();
+      const identity = await persistence[persistenceFreshness]();
+      assertOpen();
+      if (identity === null) return null;
+      const token = Object.freeze({});
+      freshnessTokens.set(token, identity);
+      return token;
+    },
+    /** @param {unknown} token */
+    async isCurrent(token) {
+      assertOpen();
+      if (!token || typeof token !== "object" || !freshnessTokens.has(token)) return false;
+      const identity = await persistence[persistenceFreshness]();
+      assertOpen();
+      return identity !== null && identity === freshnessTokens.get(token);
+    }
+  });
+
   const service = {
+    [persistenceFreshness]: freshness,
     /**
      * Convert, validate and atomically persist one selected source difficulty.
      *
