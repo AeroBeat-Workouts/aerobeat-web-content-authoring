@@ -198,6 +198,18 @@ The normal runtime composer binds planner `eventId` to the actual selected chart
 
 ### Authored stance actions (annotation v3)
 
+`bakeAuthoredVariantPlan({actions,timing,durationMs,occupiedIntervalsMs,policy,variant})`
+(root and `/musical-variant-planner`) bakes manually chosen global cuts from
+`actions:[{id,authoredBeat}]`. Each cut uses the exact canonical beat time,
+including stops and tempo changes, with no grid snapping or shifts. It follows
+the musical planner's mode/heading sequence, cue/recovery reservations and
+spacing, omits unsafe cuts, and retains only complete directional excursions
+ending at12 before song end. Policy remains explicit; `maximumShiftMs` does
+not move a manual cut. Returned transitions use `sourceCandidateKind:"authored"`
+and ID `${variant}:authored:${sourceCandidateId}`. Only annotation v3 accepts
+this kind; v1/v2 still accept section/drop only. Manual choices must never be
+labeled as analyzed section/drop evidence. Existing detected plans remain valid.
+
 `bakeAuthoredStanceActions` is exported from the root and the existing
 `/musical-variant-planner` subpath. Supply
 `{timing,durationMs,actions,mixedPlan,occupiedIntervalsMs,transitionPlans?,kneePlans?}`.

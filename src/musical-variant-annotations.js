@@ -94,6 +94,13 @@ export const musicalVariantAnnotationsV3Schema = {
   properties: {
     ...structuredClone(musicalVariantAnnotationsSchema.properties),
     schemaVersion: { const: 3 }, plannerVersion: { const: "3.0.0" },
+    plans: { ...structuredClone(musicalVariantAnnotationsSchema.properties.plans), items: { oneOf: musicalVariantAnnotationsSchema.properties.plans.items.oneOf.map((plan) => ({
+      ...structuredClone(plan), properties: { ...structuredClone(plan.properties), transitions: {
+        ...structuredClone(plan.properties.transitions), items: { ...structuredClone(plan.properties.transitions.items), properties: {
+          ...structuredClone(plan.properties.transitions.items.properties), sourceCandidateKind: { enum: ["section", "drop", "authored"] }
+        } }
+      } }
+    })) } },
     kneePlans: structuredClone(musicalVariantAnnotationsV2Schema.properties.kneePlans),
     stanceActions: { type: "array", maxItems: 4_096, items: {
       type: "object", additionalProperties: false,
@@ -172,7 +179,7 @@ export function validateMusicalVariantAnnotations(value) {
     for (let index = 0; index < transitions.length; index += 1) {
       const cut = object(transitions[index], ["id", "sourceCandidateId", "sourceCandidateKind", "cueTimeMs", "cutTimeMs", "authoredBeat", "state"]);
       const id = text(cut.id, 280), candidate = text(cut.sourceCandidateId);
-      if (cut.sourceCandidateKind !== "section" && cut.sourceCandidateKind !== "drop") throw new TypeError("Invalid candidate kind");
+      if (cut.sourceCandidateKind !== "section" && cut.sourceCandidateKind !== "drop" && !(v3 && cut.sourceCandidateKind === "authored")) throw new TypeError("Invalid candidate kind");
       const candidateKey = `${cut.sourceCandidateKind}:${candidate}`;
       if (id !== `${variant}:${candidateKey}` || ids.has(id) || candidates.has(candidateKey)) throw new TypeError("Invalid or duplicate transition identity");
       ids.add(id); candidates.add(candidateKey);

@@ -6,7 +6,7 @@ import { validateMusicalVariantAnnotations, validateMusicalKneePlan } from "./mu
 /** @typedef {{cueLeadMs: number, recoveryMs: number, maximumShiftMs: number, minimumSpacingMs: number, beatStep: number}} MusicalVariantPolicy */
 /** @typedef {{startMs: number, endMs: number}} OccupiedInterval */
 /** @typedef {{mode: 'flow' | 'boxing'} | {clockPosition: number, headingDegrees: number}} VariantState */
-/** @typedef {{id: string, sourceCandidateId: string, sourceCandidateKind: 'section' | 'drop', cueTimeMs: number, cutTimeMs: number, authoredBeat: number, state: VariantState}} MusicalTransition */
+/** @typedef {{id: string, sourceCandidateId: string, sourceCandidateKind: 'section' | 'drop' | 'authored', cueTimeMs: number, cutTimeMs: number, authoredBeat: number, state: VariantState}} MusicalTransition */
 /** @typedef {{id: string, kind: 'section' | 'drop', timeMs: number}} Candidate */
 
 // Computation limits, not musical or athlete policy defaults. Excessively fine
@@ -103,8 +103,55 @@ export function bakeMusicalVariantPlan(input) {
       break;
     }
   }
-  // Keep the safe prefix ending at12: four cues per ninety excursion, twelve
-  // per full rotation. Never manufacture a return cue for an unfinished tail.
+  return finishPlan(variant, transitions);
+}
+
+/**
+ * Bake manual global cuts at exact canonical beats, without analysis or shifts.
+ * Unsafe actions are omitted; no chart notes are removed. Policy/reservations
+ * have the same meaning as the musical planner; maximumShiftMs is never used
+ * to move a manual cut. Direction plans retain only complete forward excursions.
+ * @param {{actions:readonly {id:string,authoredBeat:number}[],timing:unknown,durationMs:number,occupiedIntervalsMs:readonly OccupiedInterval[],policy:MusicalVariantPolicy,variant:MusicalVariant}} input
+ * @returns {{variant:MusicalVariant,initialState:VariantState,transitions:MusicalTransition[]}}
+ */
+export function bakeAuthoredVariantPlan(input) {
+  stanceObject(input, ["actions", "timing", "durationMs", "occupiedIntervalsMs", "policy", "variant"]);
+  const { actions, timing, durationMs, occupiedIntervalsMs, policy, variant } = input;
+  if (!["mixed", "ninety", "full-circle"].includes(variant)) throw new TypeError("Unsupported authored variant");
+  if (!finiteNonnegative(durationMs) || durationMs > maximumAuthoredTimelineMs) throw new RangeError("Invalid authored duration");
+  stanceObject(policy, ["cueLeadMs", "recoveryMs", "maximumShiftMs", "minimumSpacingMs", "beatStep"]);
+  if (![policy.cueLeadMs, policy.recoveryMs, policy.maximumShiftMs, policy.minimumSpacingMs].every(finiteNonnegative) || !Number.isFinite(policy.beatStep) || policy.beatStep <= 0) throw new TypeError("Explicit finite authored policy required");
+  stanceArray(actions, maximumCandidates);
+  const ids = new Set();
+  for (const action of actions) {
+    stanceObject(action, ["id", "authoredBeat"]);
+    if (typeof action.id !== "string" || !action.id.length || action.id.length > 256 || ids.has(action.id) || !finiteNonnegative(action.authoredBeat) || action.authoredBeat > Number.MAX_SAFE_INTEGER) throw new TypeError("Invalid authored global action");
+    ids.add(action.id);
+  }
+  stanceArray(occupiedIntervalsMs, maximumReservations);
+  for (const span of occupiedIntervalsMs) {
+    stanceObject(span, ["startMs", "endMs"]);
+    if (!finiteNonnegative(span.startMs) || !finiteNonnegative(span.endMs) || span.endMs < span.startMs || span.endMs > maximumAuthoredTimelineMs) throw new RangeError("Invalid authored activity span");
+  }
+  const mapBeat = createAuthoredBeatToTimelineMs(timing);
+  /** @type {MusicalTransition[]} */
+  const transitions = [];
+  let previousEnd = -Infinity, previousCut = -Infinity, previousBeat = -Infinity;
+  for (const action of [...actions].sort((a, b) => a.authoredBeat - b.authoredBeat || compare(a.id, b.id))) {
+    let cutTimeMs;
+    try { cutTimeMs = mapBeat(action.authoredBeat); } catch (error) { if (error instanceof RangeError) continue; throw error; }
+    const cueTimeMs = cutTimeMs - policy.cueLeadMs, end = cutTimeMs + policy.recoveryMs;
+    if (cueTimeMs < 0 || end > durationMs || (variant !== "mixed" && cutTimeMs >= durationMs) || cueTimeMs <= previousEnd || cutTimeMs - previousCut < policy.minimumSpacingMs || action.authoredBeat <= previousBeat ||
+        occupiedIntervalsMs.some((span) => span.startMs <= end && span.endMs >= cueTimeMs)) continue;
+    transitions.push({ id: `${variant}:authored:${action.id}`, sourceCandidateId: action.id, sourceCandidateKind: "authored", authoredBeat: action.authoredBeat, cueTimeMs, cutTimeMs, state: stateAt(variant, transitions.length + 1) });
+    previousEnd = end; previousCut = cutTimeMs; previousBeat = action.authoredBeat;
+  }
+  return finishPlan(variant, transitions);
+}
+
+/** @param {MusicalVariant} variant @param {MusicalTransition[]} transitions */
+function finishPlan(variant, transitions) {
+  // Shared by detected and manual plans: never manufacture a return cue.
   if (variant !== "mixed") transitions.length -= transitions.length % (variant === "ninety" ? 4 : 12);
   return { variant, initialState: stateAt(variant, 0), transitions };
 }
@@ -149,7 +196,7 @@ export function bakeAuthoredStanceActions(input) {
     for (const cut of plan.transitions) stanceObject(cut, ["id", "sourceCandidateId", "sourceCandidateKind", "cueTimeMs", "cutTimeMs", "authoredBeat", "state"]);
     const first = plan.transitions[0];
     const cueLeadMs = first ? first.cutTimeMs - first.cueTimeMs : 0;
-    validateMusicalVariantAnnotations({ schema: "aerobeat.musical-variants", schemaVersion: 1, plannerVersion: "1.0.0", durationMs,
+    validateMusicalVariantAnnotations({ schema: "aerobeat.musical-variants", schemaVersion: 3, plannerVersion: "3.0.0", durationMs, stanceActions: [],
       policy: { cueLeadMs, recoveryMs, maximumShiftMs: 0, minimumSpacingMs: 0, beatStep: 1 }, lateJudgementMs: 0,
       activityIntervalsMs: [], chartBindings: [{ packageId: "stance-validation", packageHash: `sha256:${"0".repeat(64)}`, chartIds: ["stance-validation"] }], plans: [plan] });
   };

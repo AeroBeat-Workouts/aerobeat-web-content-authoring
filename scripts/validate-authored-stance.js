@@ -1,6 +1,6 @@
 // @ts-check
 import assert from "node:assert/strict";
-import { bakeAuthoredStanceActions, bakeMusicalKneePlan, bakeMusicalVariantPlan } from "../src/musical-variant-planner.js";
+import { bakeAuthoredStanceActions, bakeAuthoredVariantPlan, bakeMusicalKneePlan, bakeMusicalVariantPlan } from "../src/musical-variant-planner.js";
 import { musicalVariantAnnotationsV3Schema, validateMusicalVariantAnnotations } from "../src/musical-variant-annotations.js";
 
 const timing = { anchorMs: 125, tempoSegments: [{ startBeat: 0, bpm: 120 }, { startBeat: 10, bpm: 60 }], stopSegments: [{ startBeat: 4, durationMs: 750 }], timeSignatureSegments: [{ startBeat: 0, numerator: 4, denominator: 4 }] };
@@ -71,4 +71,36 @@ for (const variant of /** @type {const} */ (["ninety", "full-circle"])) {
   const plan = bakeMusicalVariantPlan({ analysis: null, timing, durationMs: 12000, occupiedIntervalsMs: [], policy, variant });
   assert.deepEqual(plan.transitions, []); assert.deepEqual(plan.initialState, { clockPosition: 12, headingDegrees: 0 });
 }
+const manualInput = { actions: [{ id: "manual", authoredBeat: 4.123 }], timing, durationMs: 12000, occupiedIntervalsMs: [], policy, variant: /** @type {const} */ ("mixed") };
+const manualBefore = JSON.stringify(manualInput);
+const manual = bakeAuthoredVariantPlan(manualInput);
+assert.equal(manual.transitions[0].sourceCandidateKind, "authored");
+assert.equal(manual.transitions[0].id, "mixed:authored:manual");
+assert.equal(manual.transitions[0].cutTimeMs, 125 + 4.123 * 500 + 750, "fractional manual beat is exact, not snapped");
+assert.equal(JSON.stringify(manualInput), manualBefore);
+const manualAnnotations = { ...fixture(), plans: [manual], stanceActions: [] };
+validateMusicalVariantAnnotations(manualAnnotations);
+assert.throws(() => validateMusicalVariantAnnotations({ ...manualAnnotations, schemaVersion: 1, plannerVersion: "1.0.0" }));
+const { stanceActions: omitted, ...legacyManual } = manualAnnotations;
+assert.throws(() => validateMusicalVariantAnnotations({ ...legacyManual, schemaVersion: 1, plannerVersion: "1.0.0" }), "v1 forbids authored candidate kind");
+assert.throws(() => validateMusicalVariantAnnotations({ ...legacyManual, schemaVersion: 2, plannerVersion: "2.0.0", kneePlans: [kneePlan] }), "v2 forbids authored candidate kind");
+assert.deepEqual(bakeAuthoredVariantPlan({ ...manualInput, occupiedIntervalsMs: [{ startMs: 0, endMs: 12000 }] }).transitions, []);
+assert.throws(() => bakeAuthoredVariantPlan({ ...manualInput, actions: [manualInput.actions[0], manualInput.actions[0]] }));
+const fakeEvidence = { ...manualInput, analysis: null };
+assert.throws(() => bakeAuthoredVariantPlan(fakeEvidence), "manual API does not accept detector evidence");
+for (const variant of /** @type {const} */ (["ninety", "full-circle"])) {
+  for (let count = 0; count <= 25; count++) {
+    const complete = bakeAuthoredVariantPlan({ ...manualInput, variant, durationMs: 30000,
+      timing: { ...timing, anchorMs: 0, tempoSegments: [{ startBeat: 0, bpm: 120 }], stopSegments: [] },
+      actions: Array.from({ length: count }, (_, i) => ({ id: `manual-${i}`, authoredBeat: (i + 1) * 2 })) });
+    const cycle = variant === "ninety" ? 4 : 12;
+    assert.equal(complete.transitions.length, count - count % cycle);
+    assert.deepEqual(complete.transitions.at(-1)?.state ?? complete.initialState, { clockPosition: 12, headingDegrees: 0 });
+    assert.ok(complete.transitions.every((cut) => cut.sourceCandidateKind === "authored" && cut.cutTimeMs < 30000));
+    validateMusicalVariantAnnotations({ ...manualAnnotations, durationMs: 30000, plans: [complete] });
+  }
+}
+const authoredMixed = bakeAuthoredVariantPlan({ ...manualInput, actions: [{ id: "enter", authoredBeat: 1 }] });
+assert.equal(bakeAuthoredStanceActions({ ...input, mixedPlan: authoredMixed, transitionPlans: [{ plan: authoredMixed, recoveryMs: policy.recoveryMs }] }).length, 2, "stance baker accepts v3 manual global reservations");
+console.log(`Authored globals: direct fractional beat/stop mapping, v3-only evidence kind, nonmutation, unsafe omission, 52 finish12 prefixes passed`);
 console.log(`Authored stance: canonical stop/tempo mapping, nonmutation, unsafe omission, closed codec (${negatives} negative cases), finish12 passed`);
