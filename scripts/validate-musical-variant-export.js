@@ -29,14 +29,20 @@ const policy = { cueLeadMs: 200, recoveryMs: 300, maximumShiftMs: 600, minimumSp
 const timing = { anchorMs: 0, tempoSegments: [{ startBeat: 0, bpm: 120 }], stopSegments: [], timeSignatureSegments: [{ startBeat: 0, numerator: 4, denominator: 4 }] };
 const musicalVariants = {
   schema: "aerobeat.musical-variants", schemaVersion: 1, plannerVersion: "1.0.0", durationMs: 60_000,
-  policy, lateJudgementMs: 1000, activityIntervalsMs: [],
+  policy, lateJudgementMs: 1000, activityIntervalsMs: [{ startMs: 0, endMs: 4000 }],
   chartBindings: packages.map((entry) => ({ packageId: entry.packageId, packageHash: entry.packageHash, chartIds: chartIds(entry.package) })).sort((a, b) => compare(a.packageId, b.packageId)),
   plans: (/** @type {const} */ (["mixed", "ninety", "full-circle"])).map((variant) => bakeMusicalVariantPlan({
-    analysis: { schema: "bsgen.musical-analysis", schemaVersion: 1, sections: [], drops: [{ id: "drop", chartSeconds: 10, strength: 0.8, confidence: 0.7, reasons: ["sustained_energy_release"] }] },
-    timing, durationMs: 60_000, occupiedIntervalsMs: [], policy, variant
+    analysis: { schema: "bsgen.musical-analysis", schemaVersion: 1, sections: [], drops: Array.from({ length: 13 }, (_, index) => ({ id: `drop-${index}`, chartSeconds: 10 + index * 3, strength: 0.8, confidence: 0.7, reasons: ["sustained_energy_release"] })) },
+    timing, durationMs: 60_000, occupiedIntervalsMs: [{ startMs: 0, endMs: 4000 }], policy, variant
   }))
 };
-assert.ok(musicalVariants.plans.every((plan) => plan.transitions.length > 0));
+assert.equal(musicalVariants.plans[0].transitions.length, 13, "Mixed keeps every safe musical cut");
+for (const plan of musicalVariants.plans.slice(1)) {
+  assert.equal(plan.transitions.length, 12, "directional bake omits the unfinished thirteenth turn");
+  const last = plan.transitions[plan.transitions.length - 1];
+  assert.deepEqual(last.state, { clockPosition: 12, headingDegrees: 0 });
+  assert.ok(last.cutTimeMs < musicalVariants.durationMs, "return completes before song end");
+}
 const first = packages[0];
 const assets = [{ path: "Z.bin", bytes: new Uint8Array([9, 8]) }, { path: "A.bin", bytes: new Uint8Array([1, 2, 3]) }];
 const record = { package: first.package, packageHash: first.packageHash, assets };

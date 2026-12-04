@@ -1,6 +1,6 @@
 # Directional songs finish facing forward
 
-Status: approved implementation starting. Owner Lead71; Coordinator pico/session-43415b9f-d800-4133-977e-393b093a76a8. Bead aerobeat-web-assembly-vzbl.7 in assembly ledger.
+Status: implementation and parent source QA passed; ready for generator intake. Code df569f5ecb17935d5845b0fd56dda211d1c2b494 pushed. Owner Lead71; Coordinator pico/session-43415b9f-d800-4133-977e-393b093a76a8. Beads aerobeat-web-assembly-vzbl.7(parent)/.7.1(coder) in assembly ledger.
 
 ## Decision
 
@@ -10,9 +10,9 @@ Use latest owned authoring4bade49, retaining the current knee/store implementati
 
 ## Execution and acceptance
 
-1. Checkpoint this plan before code. One focused coder owns only src/musical-variant-planner.js and existing scripts/validate-musical-variant-planner.js. Parent owns docs/QA/handoff.
-2. Extend the actual public planner regression: incomplete/full/multiple excursions, too few/zero opportunities, blocked late opportunities and zero-recovery end boundary; both variants finish12 or remaininitial12. Retained turns preserve audio provenance, order, lead/spacing/reservations, canonical beat timing and adjacent steps. Mixed/knee behavior and input immutability remain unchanged.
-3. Parent runs focused planner plus existing annotations/export/knee and source checks, then a genuine public bake→closed annotation validation/export roundtrip using existing fixtures. No new proof framework, visual gate or simulated installed acceptance. Screenshot N/A for this nonvisual generation rule. Do not repeat unrelated browser suites.
-4. Update README and umbrella plan/acceptance expectations; record exact results, close the completed coder/parent source Beads, commit/push explicit files. Hand stable source pin to C4 and owning generator. Original installed feature acceptance stays0/6; actual fresh generation/runtime/device acceptance remains separate.
+1. Complete: checkpoint5b940c2 pushed before code; direct coder b9d7c398-5c9c-427f-af39-e4918748094e verified running06:58. It changed only the planner and existing focused test, then pushed df569f5. Parent owns README, existing export fixture and docs/QA.
+2. Complete: focused cases cover0..13 ninety and0..37 full-circle opportunities, complete/incomplete/multiple cycles, blocked/touching reservations, zero recovery exactlyat/beyond/immediatelybeforeend, canonical timing/provenance prefix, adjacent steps/range, determinism/reordered inputs/no mutation. First new regression failed on one ninety opportunity before the production change. Existing Mixed/knee behavior remains unchanged.
+3. Complete: parent bash299 exit0 ran validate-musical-variant-planner.js, validate-musical-variant-export.js, validate-musical-variant-annotations.js, validate-musical-knee-planner.js, validate-musical-knee-annotations.js, npm run check and git diff --check. Actual public13-candidate bake through closed validation and two-difficulty audio-attached AEROPKG1 export/rebinding passed: directional12turns endforward before60s; Mixed keeps13. Existing exactv1 byte identity/v2 closure and163 malformed knee cases pass. Source-only synthetic fixture evidence, screenshot N/A; no fresh music inference/runtime/device acceptance. Full producer unit/real suites not rerun: known missing54510/9a0c ZIP gaps remain. No extra framework/browser gate; stop verification.
+4. Complete source deliverables: README/umbrella revision7/native ninety-vr and full-circle-vr expectations updated; original tracker172884 remains0/6 with all evidence levels preserved. Coder native scope b9d7c398-5c9c-427f-af39-e4918748094e keys ninety-finish/full-circle-finish2/2source-only PASS; actual actor closed only.7.1/Dolt pushed after parent QA. Commit/push explicit parent files and hand stable source pin to C4/generator. Generator intake, fresh generation and installed/device acceptance remain separate; do not treat cached pre-change output as satisfying the new rule.
 
 V4 review controls are already complete at88f78945; SVG integration/publication still waits Derrick's files. Do not publish provisional artwork while doing this planner slice.

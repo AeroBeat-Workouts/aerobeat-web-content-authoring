@@ -102,7 +102,13 @@ The package retains one Flow `aerobeat.chart.flow.v5` schema version `5`. Its `r
 beat-aligned cuts from the backend's `audioManifest.musicalAnalysis`, then bakes
 Flow/Boxing alternation (`mixed`), clock10..2 (`ninety`), or adjacent30-degree
 clock steps (`full-circle`). Mixed starts in Flow; both direction plans start
-at12. This helper is **not yet connected to package export or runtime Play**.
+and finish at12. The final directional cut is strictly before the song ends,
+even with zero recovery time. An unfinished trailing excursion is omitted:
+ninety keeps complete four-cue excursions and full-circle keeps complete
+twelve-cue rotations. With too few safe musical opportunities, the plan stays
+forward rather than adding an unsafe reset or a made-up cue. Mixed is unchanged.
+Plans travel through the optional validated sidecar/export path; actual fresh
+generation and assembled runtime Play acceptance remain separate.
 
 Call it with `{analysis,timing,durationMs,occupiedIntervalsMs,policy,variant}`.
 Timing is the existing canonical tempo/stop record. Policy explicitly supplies
@@ -124,7 +130,8 @@ must not insert these fields into strict existing packages without that work.
 
 Focused check: `node scripts/validate-musical-variant-planner.js`.
 The bounded computation limits and actual validation are recorded in
-`.plans/2026-12-03-musical-variant-planner.md`.
+`.plans/2026-12-03-musical-variant-planner.md`. The forward-finish amendment and
+latest checks are in `.plans/2026-12-04-forward-finish.md`.
 
 ### Standalone musical variant annotations
 
