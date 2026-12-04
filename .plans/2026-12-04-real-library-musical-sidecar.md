@@ -1,8 +1,10 @@
 # Preserve musical sidecars through the real library
 
-## Current status — authoring child complete; parent paired QA PASS
+## Current status — source and guarded client boundary complete
 
-Parent reported paired QA PASS at 04:56 ET on unchanged authoring product addf683db9f8b05b0e89eb025d672ff97a5bdd4c. This is source/browser integration evidence, not guarded client Start or installed acceptance. Child aerobeat-web-assembly-vzbl.5.1 is approved for closure by actual actor ecbdbe7e-7eb0-471e-bfcd-ca35dafc4be8; parent .5 stays open for C19's guarded Start.
+Parent71 consumed C19's actual client handoff09:38 ET Dec4. Normal build8d45/GP18ebb/authoring4bade497/content8536475 passed all six controlled camera cases through real binary import, persisted collection selection, downloaded playable, calibration and guarded menu Start. C19's rebuilt0772/renderer1f41/GP18ebb then passed six IWER VR cases and two affected paired camera cases; all eight saved results show failure:null, native+50 and noise:[]. Parent read those result fields and inspected the actual VR Both/Normal and camera Both/Seated scored PNGs. Parent .5's required import→selection→Start→VR Play boundary is complete; .5.1 was already closed. No product edits or repeated source tests for this intake.
+
+Evidence remains with its owner, not copied into another proof system: `/home/derrick/.dsh/projects/aerobeat/.vr-height-dec3/.plans/evidence/2026-12-04-knee-clock-fixed-camera-pass.md` and raw `.vr-height-dec3/.tmp/knee-review-r2/`. The first VR warning failure remains immutable; the new affected build fixes its source without a warning whitelist. This is compiled-app controlled-input proof, not optical accuracy, real musical analysis, Mixed/all-mode, physical-device or installed feature acceptance. Parent's original six rows remain0/6.
 
 Parent-supplied evidence (not rerun by this coder):
 - Jobs239/240/241: paired content checks, full normal unit suite, existing browser secure127/insecureTailscale all exit0. Resolver stubs replaced with actual service.importPackage → list/getCollection → loadPackage handle → actual resolver. Browser destroys/reopens real IndexedDB, asserts storage indexeddb, exact archive/sidecar/audio and zero console noise.
@@ -10,7 +12,7 @@ Parent-supplied evidence (not rerun by this coder):
 - Job246: all six normal/VR hand-profile/scoring cases use real service collections and real29s audio; all77 reservations and19 normal notes retained, one hit/no duplicate, identical score identities. Analysis, geometry and gear remain synthetic.
 - Parent source review found no in-scope blocker. No new code, tests or reruns for this closure. Authoring fixture gaps recorded below remain unchanged; these separate paired-content passes do not erase them.
 
-Next executable check is C19's real guarded Start under parent .5. Do not treat this child closure as permission to close the parent feature or claim installed/physical acceptance.
+C19 has now performed the awaited guarded Start and VR Play; the actual client boundary above completes parent .5. The source and earlier paired results below are historical checkpoints. Parent feature/Mixed, installed and physical acceptance remain separate; do not repeat passing import/storage tests.
 
 ## Approved scope and observed failure
 
