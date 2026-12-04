@@ -1,5 +1,5 @@
 // @ts-check
-import { maximumAuthoredTimelineMs } from "@aerobeat/web-contracts/authored-timing";
+import { createAuthoredBeatToTimelineMs, maximumAuthoredTimelineMs } from "@aerobeat/web-contracts/authored-timing";
 
 const variants = ["mixed", "ninety", "full-circle"];
 const milliseconds = { type: "number", minimum: 0, maximum: maximumAuthoredTimelineMs };
@@ -197,18 +197,35 @@ export function validateMusicalVariantAnnotations(value) {
     const actions = kneeArray(root.stanceActions, 4_096);
     if (!mixed && actions.length) throw new TypeError("Stance actions require a Mixed plan");
     const blocked = activities.map(({ start, end }) => ({ start, end }));
-    for (const plan of plans) for (const cut of /** @type {Record<string, unknown>[]} */ (plan.transitions)) {
-      blocked.push({ start: /** @type {number} */ (cut.cueTimeMs), end: /** @type {number} */ (cut.cutTimeMs) + recovery });
+    /** @type {{start:number,end:number}[]} */
+    const globalWindows = [];
+    for (const plan of plans) {
+      const cuts = /** @type {{cueTimeMs:number,cutTimeMs:number,state:{clockPosition?:number,headingDegrees?:number}}[]} */ (plan.transitions);
+      if (plan.variant !== "mixed" && cuts.length) {
+        const last = cuts[cuts.length - 1];
+        if (last.state.clockPosition !== 12 || last.state.headingDegrees !== 0 || last.cutTimeMs >= duration) throw new RangeError("Directional plan must finish at12 before end");
+      }
+      for (const cut of cuts) globalWindows.push({ start: cut.cueTimeMs, end: cut.cutTimeMs + recovery });
     }
-    if (hasKnees) for (const knee of /** @type {{reservations: {startMs: number,endMs: number}[]}[]} */ (root.kneePlans)) {
-      for (const span of knee.reservations) blocked.push({ start: span.startMs, end: span.endMs });
+    globalWindows.sort((a, b) => a.start - b.start);
+    for (let index = 1; index < globalWindows.length; index++) {
+      if (globalWindows[index].start <= globalWindows[index - 1].end) throw new RangeError("Concurrent global cue windows overlap");
+    }
+    blocked.push(...globalWindows);
+    const kneeIds = new Set();
+    if (hasKnees) for (const knee of /** @type {{cues:{eventId:string}[],reservations: {startMs: number,endMs: number}[]}[]} */ (root.kneePlans)) {
+      for (const cue of knee.cues) kneeIds.add(cue.eventId);
+      for (const span of knee.reservations) {
+        if (globalWindows.some((window) => window.start <= span.endMs && window.end >= span.startMs)) throw new RangeError("Global cue overlaps knee reservation");
+        blocked.push({ start: span.startMs, end: span.endMs });
+      }
     }
     let previousEnd = -Infinity;
     const stanceIds = new Set();
     for (const action of actions) {
       const cue = object(action, ["id", "actionType", "targetStance", "authoredBeat", "startTimeMs", "endTimeMs"]);
       const id = text(cue.id);
-      if (stanceIds.has(id) || ids.has(id) || cue.actionType !== "stance_switch" || !["left-front", "right-front"].includes(/** @type {string} */ (cue.targetStance))) throw new TypeError("Invalid stance identity/action");
+      if (stanceIds.has(id) || ids.has(id) || kneeIds.has(id) || cue.actionType !== "stance_switch" || !["left-front", "right-front"].includes(/** @type {string} */ (cue.targetStance))) throw new TypeError("Invalid stance identity/action");
       stanceIds.add(id);
       number(cue.authoredBeat, Number.MAX_SAFE_INTEGER);
       const start = number(cue.startTimeMs, duration), end = number(cue.endTimeMs, duration);
@@ -303,6 +320,24 @@ export function validateMusicalVariantPackageBinding(value, packageRecord, packa
   if (!binding || binding.packageHash !== packageHash) throw new TypeError("Musical variant package binding mismatch");
   const boundIds = array(binding.chartIds, 4_096, 1);
   if (boundIds.length !== chartIds.length || chartIds.some((id, index) => id !== boundIds[index])) throw new TypeError("Musical variant chart binding mismatch");
+  if (root.schemaVersion === 3) {
+    // Runtime snapshots use null-prototype data records; canonical timing accepts
+    // ordinary records. Copy only already-checked exact data fields, not getters.
+    const timing = object(packageData(packageData(packageRecord, "song"), "timing"), ["anchorMs", "tempoSegments", "stopSegments", "timeSignatureSegments"]);
+    const map = createAuthoredBeatToTimelineMs({ ...timing,
+      tempoSegments: array(timing.tempoSegments, 4096, 1).map((entry) => ({ ...object(entry, ["startBeat", "bpm"]) })),
+      stopSegments: array(timing.stopSegments, 4096).map((entry) => ({ ...object(entry, ["startBeat", "durationMs"]) })),
+      timeSignatureSegments: array(timing.timeSignatureSegments, 4096, 1).map((entry) => ({ ...object(entry, ["startBeat", "numerator", "denominator"]) }))
+    });
+    for (const action of /** @type {{authoredBeat:number,startTimeMs:number}[]} */ (root.stanceActions)) {
+      if (map(action.authoredBeat) !== action.startTimeMs) throw new RangeError("Stance time differs from canonical authored beat");
+    }
+    for (const plan of /** @type {{transitions:{sourceCandidateKind:string,authoredBeat:number,cutTimeMs:number}[]}[]} */ (root.plans)) {
+      for (const cut of plan.transitions) {
+        if (cut.sourceCandidateKind === "authored" && map(cut.authoredBeat) !== cut.cutTimeMs) throw new RangeError("Authored cut differs from canonical authored beat");
+      }
+    }
+  }
   return value;
 }
 

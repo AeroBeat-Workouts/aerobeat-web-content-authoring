@@ -208,7 +208,7 @@ ending at12 before song end. Policy remains explicit; `maximumShiftMs` does
 not move a manual cut. Returned transitions use `sourceCandidateKind:"authored"`
 and ID `${variant}:authored:${sourceCandidateId}`. Only annotation v3 accepts
 this kind; v1/v2 still accept section/drop only. Manual choices must never be
-labeled as analyzed section/drop evidence. Existing detected plans remain valid.
+labeled as analyzed section/drop evidence. Existing v1/v2 detected sidecars remain unchanged; v3 treats its supplied global plans as concurrent.
 
 `bakeAuthoredStanceActions` is exported from the root and the existing
 `/musical-variant-planner` subpath. Supply
@@ -235,12 +235,23 @@ stance, any global transition window or any knee preparation-through-recovery.
 `stanceActions` and optional `kneePlans` (strict v2 profiles when present).
 The existing annotation/binding validators accept all three explicit versions;
 v1/v2 schemas remain unchanged. The validator checks whole-span safety against
-all declared plans, activities and knee phases, but cannot recompute canonical
-beat mapping without timing. Container metadata stays version2, strict song
+all declared plans, activities and knee phases. V3 rejects concurrent global
+window overlaps, global/knee conflicts, reused knee/stance IDs and unfinished
+directional excursions. Standalone validation has no timing; actual package
+binding recomputes canonical stance and authored global cut times from the
+package's exact song timing. Container metadata stays version2, strict song
 packages stay v6, and existing memory/IndexedDB/export transport carries the
 sidecar unchanged. Runtime stance execution and physical acceptance are separate.
 
 Focused check: `node scripts/validate-authored-stance.js` (in `test:unit`).
+`node scripts/validate-real-stance-transport.js <real4858.aeropkg> [output.aeropkg]`
+exercises the real authored export/import/load/getter boundary with unchanged
+real4858 charts/audio. It is stance-only transport evidence, not a complete
+five-event review. `scripts/inspect-engine-review-gaps.js` reports full ordinary
+reservations for a real package and explicit late-judgement duration.
+`scripts/bake-engine-review.js` requires a genuine package plus explicitly manual
+cue JSON, rejects any omitted unsafe cue, and checks all five events and finish12.
+No synthetic chart/analysis or media asset is committed as a review substitute.
 
 ## Validation
 

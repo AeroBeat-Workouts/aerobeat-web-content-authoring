@@ -1,7 +1,7 @@
 // @ts-check
 import assert from "node:assert/strict";
 import { bakeAuthoredStanceActions, bakeAuthoredVariantPlan, bakeMusicalKneePlan, bakeMusicalVariantPlan } from "../src/musical-variant-planner.js";
-import { musicalVariantAnnotationsV3Schema, validateMusicalVariantAnnotations } from "../src/musical-variant-annotations.js";
+import { musicalVariantAnnotationsV3Schema, validateMusicalVariantAnnotations, validateMusicalVariantPackageBinding } from "../src/musical-variant-annotations.js";
 
 const timing = { anchorMs: 125, tempoSegments: [{ startBeat: 0, bpm: 120 }, { startBeat: 10, bpm: 60 }], stopSegments: [{ startBeat: 4, durationMs: 750 }], timeSignatureSegments: [{ startBeat: 0, numerator: 4, denominator: 4 }] };
 const policy = { cueLeadMs: 100, recoveryMs: 200, maximumShiftMs: 0, minimumSpacingMs: 0, beatStep: 1 };
@@ -35,7 +35,7 @@ reject((v) => { Object.assign(v, { kneePlans: [] }); });
 reject((v) => { Object.assign(v, { schemaVersion: 2, plannerVersion: "2.0.0", kneePlans: [] }); });
 reject((v) => { Object.assign(v, { schemaVersion: 1, plannerVersion: "1.0.0" }); });
 reject((v) => { const action = v.stanceActions[0]; Object.defineProperty(action, "id", { get() { throw new Error("accessor invoked"); }, enumerable: true }); });
-const directional = { variant: "ninety", initialState: { clockPosition: 12, headingDegrees: 0 }, transitions: [{ id: "ninety:drop:d", sourceCandidateId: "d", sourceCandidateKind: "drop", cueTimeMs: 3800, cutTimeMs: 3900, authoredBeat: 5, state: { clockPosition: 1, headingDegrees: 30 } }] };
+const directional = { variant: "ninety", initialState: { clockPosition: 12, headingDegrees: 0 }, transitions: [1, 2, 1, 12].map((clockPosition, index) => ({ id: `ninety:drop:d${index}`, sourceCandidateId: `d${index}`, sourceCandidateKind: /** @type {const} */ ("drop"), cueTimeMs: 3800 + index * 1000, cutTimeMs: 3900 + index * 1000, authoredBeat: 5 + index, state: { clockPosition, headingDegrees: clockPosition === 12 ? 0 : clockPosition * 30 } })) };
 reject((v) => { Object.assign(v, { plans: [...v.plans, directional] }); });
 const actions = [{ id: "at-stop", authoredBeat: 4, targetStance: /** @type {const} */ ("right-front") }, { id: "unsafe", authoredBeat: 14, targetStance: /** @type {const} */ ("left-front") }];
 // Baker assertions follow its explicit reservation contract below.
@@ -102,5 +102,28 @@ for (const variant of /** @type {const} */ (["ninety", "full-circle"])) {
 }
 const authoredMixed = bakeAuthoredVariantPlan({ ...manualInput, actions: [{ id: "enter", authoredBeat: 1 }] });
 assert.equal(bakeAuthoredStanceActions({ ...input, mixedPlan: authoredMixed, transitionPlans: [{ plan: authoredMixed, recoveryMs: policy.recoveryMs }] }).length, 2, "stance baker accepts v3 manual global reservations");
+const bindingPackage = { packageId: "p", charts: [{ chartId: "b" }, { chartId: "f" }], song: { timing } };
+const bindingHash = `sha256:${"a".repeat(64)}`;
+validateMusicalVariantPackageBinding(fixture(), bindingPackage, bindingHash);
+const driftedStance = fixture(); driftedStance.stanceActions[0].startTimeMs++; driftedStance.stanceActions[0].endTimeMs++;
+assert.throws(() => validateMusicalVariantPackageBinding(driftedStance, bindingPackage, bindingHash));
+const driftedCut = structuredClone(manualAnnotations); driftedCut.plans[0].transitions[0].cutTimeMs++; driftedCut.plans[0].transitions[0].cueTimeMs++;
+assert.throws(() => validateMusicalVariantPackageBinding(driftedCut, bindingPackage, bindingHash));
+const unfinished = { ...fixture(), stanceActions: [], plans: [structuredClone(directional)] };
+unfinished.plans[0].transitions.pop();
+assert.throws(() => validateMusicalVariantAnnotations(unfinished));
+const crossed = { ...fixture(), stanceActions: [], plans: [mixedPlan, { ...directional, transitions: directional.transitions.map((cut, index) => ({ ...cut, cueTimeMs: 900 + index * 1000, cutTimeMs: 1000 + index * 1000 })) }] };
+assert.throws(() => validateMusicalVariantAnnotations(crossed));
+const kneeCross = { ...fixture(), stanceActions: [], kneePlans: [kneePlan], plans: [mixedPlan, directional] };
+assert.throws(() => validateMusicalVariantAnnotations(kneeCross));
+const lateKnee = structuredClone(kneePlan);
+for (const key of Object.keys(lateKnee.cues[0].phases)) Reflect.set(lateKnee.cues[0].phases, key, Reflect.get(lateKnee.cues[0].phases, key) + 6000);
+lateKnee.reservations[0].startMs += 6000; lateKnee.reservations[0].endMs += 6000;
+const reusedKneeId = { ...fixture(), kneePlans: [lateKnee] }; reusedKneeId.stanceActions[0].id = lateKnee.cues[0].eventId;
+assert.throws(() => validateMusicalVariantAnnotations(reusedKneeId));
+const atEnd = { ...fixture(), stanceActions: [], policy: { ...policy, recoveryMs: 0 }, plans: [structuredClone(directional)] };
+atEnd.plans[0].transitions[3].cutTimeMs = 12000; atEnd.plans[0].transitions[3].cueTimeMs = 11900;
+assert.throws(() => validateMusicalVariantAnnotations(atEnd));
+console.log("V3 binding/concurrent global/knee identity/forward-finish: 7 focused negative gates passed");
 console.log(`Authored globals: direct fractional beat/stop mapping, v3-only evidence kind, nonmutation, unsafe omission, 52 finish12 prefixes passed`);
 console.log(`Authored stance: canonical stop/tempo mapping, nonmutation, unsafe omission, closed codec (${negatives} negative cases), finish12 passed`);
