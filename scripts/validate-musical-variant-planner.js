@@ -118,6 +118,82 @@ for (let index = 1; index < circle.transitions.length; index += 1) {
 const skipped = bakeMusicalVariantPlan(inputAt([2, 4, 6], "mixed", [{ startMs: 1800, endMs: 2300 }]));
 assert.deepEqual(skipped.transitions.map((cut) => cut.state), [{ mode: "boxing" }, { mode: "flow" }]);
 
+// Keep only completed excursions: every count through multiple cycles ends at12
+// or stays there. Retained cues are the unchanged safe prefix, not invented turns.
+const canonicalTime = createAuthoredBeatToTimelineMs(timing);
+for (const variant of /** @type {const} */ (["ninety", "full-circle"])) {
+  const cycleLength = variant === "ninety" ? 4 : 12;
+  for (let count = 0; count <= cycleLength * 3 + 1; count += 1) {
+    const times = Array.from({ length: count }, (_, index) => 2 + index * 2);
+    const input = inputAt(times, variant);
+    const snapshot = JSON.stringify(input);
+    const plan = bakeMusicalVariantPlan(input);
+    const retained = Math.floor(count / cycleLength) * cycleLength;
+    assert.equal(plan.transitions.length, retained, `${variant}: ${count} opportunities`);
+    assert.deepEqual(plan.initialState, { clockPosition: 12, headingDegrees: 0 });
+    assert.deepEqual(plan.transitions.at(-1)?.state ?? plan.initialState, plan.initialState);
+    const safe = bakeMusicalVariantPlan({ ...input, variant: "mixed" });
+    assert.deepEqual(plan.transitions.map(({ state, id, ...cue }) => cue),
+      safe.transitions.slice(0, retained).map(({ state, id, ...cue }) => cue));
+    let previousHeading = 0;
+    let previousCut = -Infinity;
+    let previousRecovery = -Infinity;
+    for (const cut of plan.transitions) {
+      assert.ok("headingDegrees" in cut.state);
+      const step = (cut.state.headingDegrees - previousHeading + 360) % 360;
+      assert.ok(variant === "ninety" ? step === 30 || step === 330 : step === 30);
+      if (variant === "ninety") assert.ok([10, 11, 12, 1, 2].includes(clock(cut.state)));
+      assert.equal(cut.cutTimeMs, canonicalTime(cut.authoredBeat));
+      assert.equal(cut.cueTimeMs, cut.cutTimeMs - policy.cueLeadMs);
+      assert.ok(cut.cutTimeMs < input.durationMs);
+      assert.ok(cut.cutTimeMs + policy.recoveryMs <= input.durationMs);
+      assert.ok(cut.cutTimeMs - previousCut >= policy.minimumSpacingMs);
+      assert.ok(cut.cueTimeMs > previousRecovery);
+      previousHeading = cut.state.headingDegrees;
+      previousCut = cut.cutTimeMs;
+      previousRecovery = cut.cutTimeMs + policy.recoveryMs;
+    }
+    assert.deepEqual(bakeMusicalVariantPlan(input), plan);
+    assert.deepEqual(bakeMusicalVariantPlan({ ...input, analysis: {
+      ...input.analysis, drops: [...input.analysis.drops].reverse()
+    } }), plan);
+    assert.equal(JSON.stringify(input), snapshot);
+  }
+  assert.deepEqual(bakeMusicalVariantPlan({ ...inputAt([], variant), analysis: null }).transitions, []);
+
+  const times = Array.from({ length: cycleLength * 2 }, (_, index) => 2 + index * 2);
+  const lastCut = times.at(-1) * 1000;
+  // Losing the final opportunity (including a touching recovery reservation)
+  // omits the incomplete cycle; no end reset or chart-gap fallback is added.
+  for (const occupied of [
+    [{ startMs: lastCut - policy.cueLeadMs, endMs: 100_000 }],
+    [{ startMs: lastCut + policy.recoveryMs, endMs: 100_000 }]
+  ]) {
+    const input = inputAt(times, variant, occupied);
+    const snapshot = JSON.stringify(input);
+    const plan = bakeMusicalVariantPlan(input);
+    assert.equal(plan.transitions.length, cycleLength);
+    assert.deepEqual(plan.transitions, bakeMusicalVariantPlan(inputAt(times.slice(0, cycleLength), variant)).transitions);
+    assert.deepEqual(plan.transitions.at(-1).state, plan.initialState);
+    assert.equal(JSON.stringify(input), snapshot);
+  }
+  assert.equal(bakeMusicalVariantPlan(inputAt(times, variant, [{ startMs: 0, endMs: 100_000 }])).transitions.length, 0);
+  assert.equal(bakeMusicalVariantPlan({ ...inputAt(times, variant), durationMs: lastCut + policy.recoveryMs }).transitions.length, cycleLength * 2);
+  assert.equal(bakeMusicalVariantPlan({ ...inputAt(times, variant), durationMs: lastCut + policy.recoveryMs - 1 }).transitions.length, cycleLength);
+
+  // A zero-recovery final cue exactly at end cannot complete an excursion.
+  // Include before-grid/end and beyond-end candidates; none can force a reset.
+  for (const finalTime of [lastCut / 1000 - 0.1, lastCut / 1000, lastCut / 1000 + 0.1]) {
+    const input = { ...inputAt([...times.slice(0, -1), finalTime], variant),
+      durationMs: lastCut, policy: { ...policy, recoveryMs: 0 } };
+    assert.equal(bakeMusicalVariantPlan(input).transitions.length, cycleLength);
+  }
+  const zeroRecovery = { ...inputAt(times, variant), policy: { ...policy, recoveryMs: 0 } };
+  assert.equal(bakeMusicalVariantPlan({ ...zeroRecovery, durationMs: lastCut + 1 }).transitions.length, cycleLength * 2);
+  // Mixed retains its existing endpoint behavior and all accepted switches.
+  assert.equal(bakeMusicalVariantPlan({ ...zeroRecovery, variant: "mixed", durationMs: lastCut }).transitions.length, cycleLength * 2);
+}
+
 // Use the same union, not individual difficulty gaps, to retain a shared plan.
 const commonReservations = [{ startMs: 1800, endMs: 2400 }, { startMs: 4300, endMs: 4900 }];
 const common = inputAt([2, 4, 6], "mixed", commonReservations);

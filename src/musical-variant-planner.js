@@ -85,7 +85,7 @@ export function bakeMusicalVariantPlan(input) {
     }
     for (let attempt = 0; attempt < maximumSearchSteps && low < maximumGridIndex; attempt += 1, low += 1) {
       const cutTimeMs = gridTime(low);
-      if (cutTimeMs > latest) break;
+      if (cutTimeMs > latest || (variant !== "mixed" && cutTimeMs >= durationMs)) break;
       const cueTimeMs = cutTimeMs - policy.cueLeadMs;
       const recoveryEnd = cutTimeMs + policy.recoveryMs;
       if (cueTimeMs < 0 || cueTimeMs <= previousRecovery || cutTimeMs - previousCut < policy.minimumSpacingMs) continue;
@@ -102,6 +102,9 @@ export function bakeMusicalVariantPlan(input) {
       break;
     }
   }
+  // Keep the safe prefix ending at12: four cues per ninety excursion, twelve
+  // per full rotation. Never manufacture a return cue for an unfinished tail.
+  if (variant !== "mixed") transitions.length -= transitions.length % (variant === "ninety" ? 4 : 12);
   return { variant, initialState: stateAt(variant, 0), transitions };
 }
 
