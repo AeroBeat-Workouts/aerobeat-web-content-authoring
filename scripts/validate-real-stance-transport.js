@@ -23,9 +23,9 @@ const map = createAuthoredBeatToTimelineMs(pkg.song.timing);
 const lateJudgementMs = 1000;
 const activityIntervalsMs = pkg.charts.flatMap((chart) => chart.beats.map((beat) => ({ startMs: Math.max(0, map(beat.start) - pkg.source.spawnTiming.reactionTimeMs), endMs: map(beat.end ?? beat.start) + lateJudgementMs })));
 assert.equal(activityIntervalsMs.length, 1862);
-const policy = { cueLeadMs: 1200, recoveryMs: 1200, maximumShiftMs: 0, minimumSpacingMs: 2401, beatStep: 0.25 };
+const policy = { cueLeadMs: 2400, recoveryMs: 0, maximumShiftMs: 0, minimumSpacingMs: 2401, beatStep: 0.25 };
 const common = { timing: pkg.song.timing, durationMs: pkg.song.durationSec * 1000, occupiedIntervalsMs: activityIntervalsMs, policy };
-const mixed = bakeAuthoredVariantPlan({ ...common, variant: "mixed", actions: [{ id: "manual-intro-boxing", authoredBeat: 3.25 }] });
+const mixed = bakeAuthoredVariantPlan({ ...common, variant: "mixed", actions: [{ id: "manual-intro-boxing", authoredBeat: 6.25 }] });
 assert.equal(mixed.transitions.length, 1);
 assert.equal(mixed.transitions[0].sourceCandidateKind, "authored");
 const stanceActions = bakeAuthoredStanceActions({ timing: common.timing, durationMs: common.durationMs, occupiedIntervalsMs: activityIntervalsMs, mixedPlan: mixed,

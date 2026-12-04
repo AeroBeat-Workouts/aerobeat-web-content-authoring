@@ -112,7 +112,7 @@ export function bakeMusicalVariantPlan(input) {
  * have the same meaning as the musical planner; maximumShiftMs is never used
  * to move a manual cut. Direction plans retain only complete forward excursions.
  * @param {{actions:readonly {id:string,authoredBeat:number}[],timing:unknown,durationMs:number,occupiedIntervalsMs:readonly OccupiedInterval[],policy:MusicalVariantPolicy,variant:MusicalVariant}} input
- * @returns {{variant:MusicalVariant,initialState:VariantState,transitions:MusicalTransition[]}}
+ * @returns {{variant:MusicalVariant,initialState:VariantState,transitions:MusicalTransition[],cueDurationMs:number}}
  */
 export function bakeAuthoredVariantPlan(input) {
   stanceObject(input, ["actions", "timing", "durationMs", "occupiedIntervalsMs", "policy", "variant"]);
@@ -150,9 +150,9 @@ export function bakeAuthoredVariantPlan(input) {
   }
   if (variant === "ninety") {
     transitions.length -= transitions.length % 2;
-    return { variant, initialState: stateAt(variant, 0), transitions };
+    return { variant, initialState: stateAt(variant, 0), transitions, cueDurationMs: policy.cueLeadMs };
   }
-  return finishPlan(variant, transitions);
+  return { ...finishPlan(variant, transitions), cueDurationMs: policy.cueLeadMs };
 }
 
 /** @param {MusicalVariant} variant @param {MusicalTransition[]} transitions */
@@ -197,7 +197,7 @@ export function bakeAuthoredStanceActions(input) {
   /** @param {StanceTransitionPlan} plan @param {number} recoveryMs */
   const validatePlan = (plan, recoveryMs) => {
     if (!finiteNonnegative(recoveryMs)) throw new RangeError("Explicit finite transition recovery required");
-    stanceObject(plan, ["variant", "initialState", "transitions"]);
+    stanceObject(plan, ["variant", "initialState", "transitions"], ["cueDurationMs"]);
     stanceArray(plan.transitions, maximumCandidates);
     for (const cut of plan.transitions) stanceObject(cut, ["id", "sourceCandidateId", "sourceCandidateKind", "cueTimeMs", "cutTimeMs", "authoredBeat", "state"]);
     const first = plan.transitions[0];

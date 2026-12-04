@@ -212,6 +212,15 @@ and ID `${variant}:authored:${sourceCandidateId}`. Only annotation v3 accepts
 this kind; v1/v2 still accept section/drop only. Manual choices must never be
 labeled as analyzed section/drop evidence. Existing v1/v2 detected sidecars remain unchanged; v3 treats its supplied global plans as concurrent.
 
+V3 global plans may include `cueDurationMs`. Every `cutTimeMs - cueTimeMs`
+interval must match that duration exactly. When absent, the existing root
+`policy.cueLeadMs` applies. The manual helper records its supplied
+`policy.cueLeadMs` in this field; its input API is unchanged. This permits
+Mixed2400ms and turns600ms in the same sidecar, with stance actions still1000ms.
+The engine-review baker uses those approved per-type timings. Root recovery,
+spacing, ordinary-demand, global and knee reservations are unchanged. V1/v2
+reject the new field; detected planner output remains unchanged.
+
 `bakeAuthoredStanceActions` is exported from the root and the existing
 `/musical-variant-planner` subpath. Supply
 `{timing,durationMs,actions,mixedPlan,occupiedIntervalsMs,transitionPlans?,kneePlans?}`.

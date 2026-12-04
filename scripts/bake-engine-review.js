@@ -30,8 +30,8 @@ assert.ok(Number.isFinite(lateJudgementMs) && lateJudgementMs >= 0);
 // Entire ordinary stream from EVERY bound chart, including holds/obstacles.
 const activityIntervalsMs = pkg.charts.flatMap((chart) => chart.beats.map((beat) => ({ startMs: Math.max(0, map(beat.start) - lead), endMs: map(beat.end ?? beat.start) + lateJudgementMs })));
 const common = { timing: pkg.song.timing, durationMs, occupiedIntervalsMs: activityIntervalsMs, policy: manual.policy };
-const mixed = bakeAuthoredVariantPlan({ ...common, variant: "mixed", actions: manual.mixed });
-const ninety = bakeAuthoredVariantPlan({ ...common, variant: "ninety", actions: manual.ninety });
+const mixed = bakeAuthoredVariantPlan({ ...common, policy: { ...manual.policy, cueLeadMs: 2400 }, variant: "mixed", actions: manual.mixed });
+const ninety = bakeAuthoredVariantPlan({ ...common, policy: { ...manual.policy, cueLeadMs: 600 }, variant: "ninety", actions: manual.ninety });
 assert.equal(mixed.transitions.length, manual.mixed.length, "Every manual mode cue must be safe; no silent missing review event");
 assert.equal(ninety.transitions.length, manual.ninety.length, "Every manual direction cue must be safe");
 const stanceActions = bakeAuthoredStanceActions({ timing: common.timing, durationMs, occupiedIntervalsMs: activityIntervalsMs, actions: manual.stanceActions, mixedPlan: mixed,

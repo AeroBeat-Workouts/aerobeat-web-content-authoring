@@ -95,7 +95,7 @@ export const musicalVariantAnnotationsV3Schema = {
     ...structuredClone(musicalVariantAnnotationsSchema.properties),
     schemaVersion: { const: 3 }, plannerVersion: { const: "3.0.0" },
     plans: { ...structuredClone(musicalVariantAnnotationsSchema.properties.plans), items: { oneOf: musicalVariantAnnotationsSchema.properties.plans.items.oneOf.map((plan) => ({
-      ...structuredClone(plan), properties: { ...structuredClone(plan.properties), transitions: {
+      ...structuredClone(plan), properties: { ...structuredClone(plan.properties), cueDurationMs: milliseconds, transitions: {
         ...structuredClone(plan.properties.transitions), items: { ...structuredClone(plan.properties.transitions.items), properties: {
           ...structuredClone(plan.properties.transitions.items.properties), sourceCandidateKind: { enum: ["section", "drop", "authored"] }
         } }
@@ -168,7 +168,9 @@ export function validateMusicalVariantAnnotations(value) {
   let previousVariant = -1;
   const ids = new Set();
   for (const entry of array(root.plans, 3, 1)) {
-    const plan = object(entry, ["variant", "initialState", "transitions"]);
+    const hasCueDuration = v3 && entry !== null && typeof entry === "object" && Object.hasOwn(entry, "cueDurationMs");
+    const plan = object(entry, ["variant", "initialState", "transitions", ...(hasCueDuration ? ["cueDurationMs"] : [])]);
+    const planCueLead = hasCueDuration ? number(plan.cueDurationMs) : cueLead;
     const variant = text(plan.variant), rank = variants.indexOf(variant);
     if (rank <= previousVariant || rank === -1) throw new TypeError("Variants must be unique in canonical order");
     previousVariant = rank;
@@ -184,7 +186,7 @@ export function validateMusicalVariantAnnotations(value) {
       if (id !== `${variant}:${candidateKey}` || ids.has(id) || candidates.has(candidateKey)) throw new TypeError("Invalid or duplicate transition identity");
       ids.add(id); candidates.add(candidateKey);
       const cue = number(cut.cueTimeMs, duration), time = number(cut.cutTimeMs, duration), beat = number(cut.authoredBeat, Number.MAX_SAFE_INTEGER);
-      if (cue > time || cue !== time - cueLead || time + recovery > duration || cue <= previousRecovery || time - previousCut < spacing || beat <= previousBeat) throw new RangeError("Invalid transition timing/order");
+      if (cue > time || cue !== time - planCueLead || time + recovery > duration || cue <= previousRecovery || time - previousCut < spacing || beat <= previousBeat) throw new RangeError("Invalid transition timing/order");
       // Closed activity/preparation/recovery intervals must not touch.
       if (activities.some(({ start, end }) => start <= time + recovery && end >= cue)) throw new RangeError("Transition overlaps scheduled activity");
       state(cut.state, variant, index + 1, v3 && cut.sourceCandidateKind === "authored");
