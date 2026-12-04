@@ -1,6 +1,32 @@
 # Timed stance action and hand-authored engine review
 
-Status: approved per-type cue timing patch is ready for parent integration; waiting for C4's approved sparse source. Full304ea Hard gap result is retained; no five-event review claimed.
+Status: genuine all-five review byte/load checks PASS. Ready for parent normal-game integration and QA; no installed or scene acceptance claimed.
+
+## Genuine review handoff
+
+- Song: **Burn The House Down — AJR**, mapper Sanic Studios, BeatSaver15e09/83257b769e0a8e00f607a88438ed6e4f1ae83b18, Standard Easy,92BPM. This first sparse attempt came from the existing curated catalog; no second map was tried.
+- Final local artifact: `.tmp/engine-review-15e09-easy/hand-authored-review.aeropkg`,9,765,817bytes, SHA256`ea298468fd5faba22d223eff8144b6dac387e7001a9e409b9b0e6471a6d8ddd3`.
+- Package hash: `sha256:abd356eaecea29da3350375057cc33817be14e84601b768709bc60f2ab0a7083`.
+- Durable manual input: `fixtures/hand-authored-engine-review-15e09-easy.json`. It explicitly says hand-authored, not generator or detector acceptance. No paid generation, synthetic chart, or custom note rewrite was used.
+- Full existing-producer charts remain exact:132normalBoxing +132kneeBoxing +132VRBoxing +137Flow =533ordinary events. Original audio9,421,539bytes remains exact, SHA256`70b9cfecbae5d81c9348cc159179100b3eb1d95c3ad1095eea15c26c9e0d1b2c`.
+- Own original ZIP `.tmp/real-15e09-original.zip`, SHA256`6086117ac1eecb4880d89397b1a9242f4ac962391724623e25f40097ade95967`. EasyStandard.dat SHA256`adbf9f8a229551e4e84092417346f599ad73755e5606938bb5c2bf0825dcec90`.
+- Safety uses all533 demands, actual spawn1304.347826ms, native late1000ms and global recovery1200ms. Natural empty intervals are134043.478–142173.913ms and164043.478–172826.087ms. No180ms substitution or Boxing-only safety proof. Actual same-hand punch minimum652.174ms≥400 in all three Boxing charts.
+
+| Cue | Authored beat | Visible window (ms) |
+|---|---:|---:|
+| Flow→Boxing |209.5|134230.435–136630.435|
+| right-front stance |212|138260.870–139260.870|
+| left12→11 |215|139617.391–140217.391|
+| right11→12 |254|165052.174–165652.174|
+| Boxing→Flow |260|167165.217–169565.217|
+
+Global recoveries also remain disjoint every ordinary/global/stance interval. The whole stance is Boxing-only. Final heading12 is reached165652.174ms, strictly before the conservative207000ms package endpoint. No knee modifier is needed.
+
+Reproduce: `node scripts/bake-engine-review.js .tmp/real-15e09-easy-unmodified.aeropkg fixtures/hand-authored-engine-review-15e09-easy.json .tmp/engine-review-15e09-easy`. Actual export/import/store/byte-identical re-export/content handle/getter/reload PASS; rerunning from the durable input reproduces the same artifact hash. Output directory also contains `musical-variants.json` and `result.json`. Media stays ignored and private. Parent must use timing-capable source e0078d0/contentd76cd9c or descendants, not76d/c829. Actual SDK8212/renderer1f0 normal Aqua scene/playback/interaction QA remains parent-owned.
+
+## Approved sparse attempt
+
+Selected BeatSaver15e09, Burn The House Down by AJR, mapper Sanic Studios, Standard Easy,92BPM; published version83257b769e0a8e00f607a88438ed6e4f1ae83b18. It is present in existing `.curator-work/catalog.json` with Easy enabled; cached detail and current public metadata agree137notes/0.673NPS. Use original archive/audio and the existing producer, retain every selected-difficulty ordinary demand across actual Flow+Boxing, full actual source spawn and native1000ms late minimum. Attempt this one appropriate sparse map; if unsafe, return measured gaps without open-ended research. Plan: verify genuine archive/hash, convert fullEasy, hand-author the twoMixed cuts/two turns/Boxing stance, run actual byte/store/load/getter/reload check, update docs and push. Per-type timing source e0078d0/contentd76cd9c is already validated/pushed; parent must repin from earlier76d/c829 for new duration field. Preserve304ea gap evidence; its Boxing-only Expert placement draft is retired as NONREVIEW, not repurposed into acceptance.
 
 Results: v3-only `cueDurationMs` implemented with exact cue→cut binding and legacy root-policy fallback. Manual helper input and stance wrapper APIs are unchanged. The engine-review baker now uses2400ms mode and600ms turn windows. Closed tests cover malformed/mismatched durations, fallback, legacy version rejection, accessor non-invocation and full activity contact. Actual synthetic byte/import/store/content getter/reload tests pass for both mode directions, the two600ms turns and1000ms stance, with and without knees. This is transport, not installed or genuine five-event acceptance. Existing planner/annotation/export/knee suites pass, including163 malformed knees; authoring6/6 and content4/4 static checks pass. Genuine4858 partial transport now uses a full2400ms mode preparation atbeat6.25 and1000ms stance atbeat6.5; all1862events/7,218,409audio bytes remain exact. Its separate local output `.tmp/real-4858-typed-duration-stance-only.aeropkg` SHA3d8daa120ee27ae984d8887742f6703c22045a52e1908c597708bc0f36e044d5 is NOT full five-event proof. The older partial output is not overwritten.
 

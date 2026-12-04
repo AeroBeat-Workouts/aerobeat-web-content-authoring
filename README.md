@@ -221,6 +221,16 @@ The engine-review baker uses those approved per-type timings. Root recovery,
 spacing, ordinary-demand, global and knee reservations are unchanged. V1/v2
 reject the new field; detected planner output remains unchanged.
 
+The explicit manual input `fixtures/hand-authored-engine-review-15e09-easy.json`
+reproduces the approved genuine BeatSaver15e09 Standard Easy review, Burn The
+House Down by AJR (version83257b769e0a8e00f607a88438ed6e4f1ae83b18), using
+`scripts/bake-engine-review.js`. Both mode directions, left12→11/right11→12
+and a Boxing-only stance survive actual export/import/store/load/getter/reload.
+All533 converted ordinary events and9,421,539 original audio bytes stay exact;
+safety uses actual1304.348ms spawn plus1000ms late over all four charts.
+The input contains authored choices only; original media stays uncommitted.
+This is genuine byte/loader evidence, not installed scene acceptance.
+
 `bakeAuthoredStanceActions` is exported from the root and the existing
 `/musical-variant-planner` subpath. Supply
 `{timing,durationMs,actions,mixedPlan,occupiedIntervalsMs,transitionPlans?,kneePlans?}`.
