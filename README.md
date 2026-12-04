@@ -70,6 +70,7 @@ Public operations:
 - `getCollectionReimportSource(collectionId)` → a frozen `{ collectionId, sourceProvider, sourceId, sourceVersionHash }` or `null`; this explicit lookup does not add source provenance to public summaries or snapshots
 - `readAsset(handle, path)`
 - `estimateStorage()` / `migrateStorage()`
+- `importPackage(bytes, {signal}?)` imports one existing `AEROPKG1` metadata-v1/v2 container into an atomic library collection without conversion. It returns `{collection, packages, defaultPackage}`, matching batch conversion. Input is a `Uint8Array`; strict song-package v6, framing, asset hashes, package hash and optional sidecar binding must validate before writing.
 - `exportPackage(handle)`
 - `getCapabilities()` / `destroy()`
 
@@ -173,6 +174,10 @@ Exports use deterministic `AEROPKG1` framing: magic, bounded canonical metadata 
 The public `@aerobeat/web-content-authoring/musical-variant-annotations` subpath exports `validateMusicalVariantPackageBinding(value, packageRecord, packageHash)`. It returns the same annotations after structural validation and matching the actual package ID, prefixed SHA-256 and exact sorted chart-ID set. A shared multi-difficulty sidecar may bind other packages too.
 
 `exportConvertedPackages` carries an optional bundle `musicalVariants` through real rendered-audio attachment. It first validates every original package/hash and binding, then clones and rebinds only package hashes to all final audio-attached packages. Every difficulty receives the same final sidecar. Charts, plans, timing, policy and caller data are unchanged. Pair this producer with the content reader that supports metadata version2 and `getMusicalVariants()`; this transport alone does not enable gameplay switching.
+
+The real memory and IndexedDB adapters preserve optional validated `musicalVariants` outside the strict song package. `loadPackage(handle)` returns it only when present; `exportPackage(handle)` retains metadata-v2 and exact bound cues, phases, chart IDs and package hashes. Ordinary absent-sidecar records remain metadata-v1. Binary import stores original assets through the existing shared-asset collection transaction, not a conversion or a second cache. It retains the package's actual source fields and does not create a source ZIP cache. Distinct sidecar/asset transports have distinct handles even when their song-package hashes match; identical imports reuse the collection. Invalid imports and cancellation before commit preserve existing records.
+
+Focused real-byte checks (local fixture required; override with `AEROBEAT_REAL_PACKAGE_PATH`): `npm run test:package-import` runs the memory/fake-IndexedDB and real Chromium scripts. These exercise storage and reload, not installed gameplay or physical acceptance.
 
 ### Upper-body knee phases (annotation v2)
 

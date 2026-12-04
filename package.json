@@ -30,6 +30,7 @@
     "test:matrix": "node scripts/validate-task11-source-matrix.js",
     "test:security": "node scripts/validate-security-audit.js",
     "test:real": "node scripts/validate-real-map-conversion.js",
+    "test:package-import": "node scripts/validate-real-package-import.js && node scripts/validate-browser-real-package-import.js",
     "test:catalyst": "node scripts/validate-catalyst-standard-batch.js",
     "test:browser": "node scripts/validate-browser-authoring.js && node scripts/validate-browser-indexeddb-callback-bounds.js && node scripts/validate-generated-assembly-browser.js && ASSEMBLY_ENCODER=wasm node scripts/validate-generated-assembly-browser.js",
     "demo": "npm --prefix .testbed run demo",

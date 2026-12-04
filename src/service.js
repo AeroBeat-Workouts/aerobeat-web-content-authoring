@@ -5,7 +5,7 @@ import { normalizeConverterProfile } from "./converter-profile.js";
 import { reprocessBoxingChart } from "./converter.js";
 import { parseBeatMapDifficulty } from "./beatmap.js";
 import { supportedModifiers } from "./definitions.js";
-import { exportAuthoredPackage } from "./export.js";
+import { exportAuthoredPackage, readAuthoredPackageExport } from "./export.js";
 import { authoringPersistenceNamespace, createIndexedDbPersistenceAdapter, createMemoryPersistenceAdapter } from "./persistence.js";
 import { semanticParityHash } from "./parity.js";
 import { prepareAllStandardSourceMaterials, prepareSourceMaterial } from "./source-material.js";
@@ -180,6 +180,66 @@ export function createAeroWebContentAuthoringService(options = {}) {
         throw cause;
       } finally { normalizedOptions.signal?.removeEventListener("abort", externalAbort); }
     },
+    /**
+     * Import existing AEROPKG1 metadata-v1/v2 bytes without conversion or new provenance.
+     * Returns the same bounded collection/packages/defaultPackage shape as batch conversion.
+     * @param {Uint8Array} bytes
+     * @param {{signal?: AbortSignal}} [requestOptions]
+     */
+    async importPackage(bytes, requestOptions = {}) {
+      assertOpen();
+      if (!isPlainRecord(requestOptions) || Reflect.ownKeys(requestOptions).some((key) => key !== "signal" || !Object.getOwnPropertyDescriptor(requestOptions, key)?.enumerable || !("value" in Object.getOwnPropertyDescriptor(requestOptions, key)))) throw authoringError("request_invalid", "Import options accept only a signal data property");
+      const signal = dataProperty(requestOptions, "signal");
+      if (Object.hasOwn(requestOptions, "signal") && !(signal instanceof AbortSignal)) throw authoringError("request_invalid", "signal must be an AbortSignal");
+      active?.abort.abort();
+      const generation = ++sequence, jobId = `authoring-${generation}`, abort = new AbortController();
+      active = { jobId, generation, abort };
+      const externalAbort = () => abort.abort();
+      signal?.addEventListener("abort", externalAbort, { once: true });
+      if (signal?.aborted) abort.abort();
+      let persistedCollectionId = "";
+      try {
+        publish(makeSnapshot(jobId, "inspecting", 0.04, null, null, null, null, null, null));
+        checkCurrent(generation, abort.signal);
+        const decoded = await readAuthoredPackageExport(bytes);
+        checkCurrent(generation, abort.signal);
+        publish(makeSnapshot(jobId, "validating", 0.8, null, null, null, null, null, null));
+        const validation = await validateAuthoredPackage(decoded.package);
+        if (!validation.valid || validation.packageHash !== decoded.packageHash) throw authoringError("package_invalid", "Imported package failed strict v6 validation");
+        const pkg = /** @type {{packageId:string,songName:string,song:{audio?:{filePath:string,contentHash:string}},source:{provider:string,sourceId:string,sourceVersionHash:string,difficulty:string,converterProfile?:{profileId:string,contentHash:string}}}} */ (decoded.package);
+        const source = pkg.source;
+        const audio = pkg.song.audio;
+        if (audio && !decoded.assets.some((asset) => asset.path === audio.filePath && asset.contentHash === audio.contentHash)) throw authoringError("package_invalid", "Imported package audio is missing or does not match its bound hash");
+        const identity = await prefixedSha256(canonicalJson({ packageHash: decoded.packageHash, assets: decoded.assets.map(({ path, contentHash }) => ({ path, contentHash })), ...(Object.hasOwn(decoded, "musicalVariants") ? { musicalVariants: decoded.musicalVariants } : {}) }));
+        const collectionId = `collection:${identity.slice(7)}`;
+        // A sidecar is outside the song hash; distinct transports must not overwrite each other.
+        const key = `${pkg.packageId}@${decoded.packageHash.slice(7, 19)}-${identity.slice(7)}`;
+        const result = { difficultyId: source.difficulty, difficultyLabel: source.difficulty, packageId: pkg.packageId, handle: persistenceHandle(persistence.kind, key, pkg.packageId, decoded.packageHash) };
+        const packageRow = { key, package: pkg, packageHash: decoded.packageHash, assets: [], sourceCache: [], createdAtMs: now(), schemaVersion: persistence.schemaVersion, writeToken: jobId, assetRefs: decoded.assets.map(({ path, contentHash }) => ({ path, contentHash })), ...(Object.hasOwn(decoded, "musicalVariants") ? { musicalVariants: decoded.musicalVariants } : {}) };
+        const profile = source.converterProfile;
+        const collectionRecord = { collectionId, songName: pkg.songName, sourceProvider: source.provider, sourceId: source.sourceId, sourceVersionHash: source.sourceVersionHash, converterProfileId: profile?.profileId ?? "aero.converter.legacy", converterProfileHash: profile?.contentHash ?? "unprofiled", modifierIds: [], packageKeys: [key], packages: [{ packageKey: key, packageId: pkg.packageId, difficultyId: source.difficulty, difficultyLabel: source.difficulty }], createdAtMs: now(), schemaVersion: persistence.schemaVersion, writeToken: jobId };
+        checkCurrent(generation, abort.signal);
+        const previous = await persistence.getCollection(collectionId);
+        checkCurrent(generation, abort.signal);
+        publish(makeSnapshot(jobId, "persisting", 0.94, source.sourceId, source.sourceVersionHash, source.difficulty, null, null, null));
+        let collection;
+        if (previous) collection = (await persistence.listCollections()).find((entry) => entry.collectionId === collectionId);
+        else {
+          persistedCollectionId = collectionId;
+          const assets = [...new Map(decoded.assets.map((asset) => [asset.contentHash, { contentHash: asset.contentHash, bytes: asset.bytes }])).values()];
+          collection = await persistence.putCollection({ collection: collectionRecord, packages: [packageRow], assets }, { signal: abort.signal });
+        }
+        checkCurrent(generation, abort.signal);
+        const completed = makeSnapshot(jobId, "complete", 1, source.sourceId, source.sourceVersionHash, source.difficulty, null, null, result.handle);
+        publish(completed); active = null;
+        return deepFreeze({ collection, packages: [result], defaultPackage: result });
+      } catch (cause) {
+        if (persistedCollectionId) { const stored = await persistence.getCollection(persistedCollectionId).catch(() => null); if (stored?.writeToken === jobId) await persistence.deleteCollection(persistedCollectionId).catch(() => false); }
+        const cancelled = abort.signal.aborted || errorCode(cause) === "operation_aborted" || !isCurrent(generation);
+        if (isCurrent(generation)) { publish(makeSnapshot(jobId, cancelled ? "cancelled" : "failed", 1, snapshot.sourceId, snapshot.sourceVersionHash, snapshot.difficultyId, cancelled ? "operation_aborted" : errorCode(cause), cancelled ? "Import was cancelled" : errorMessage(cause), null)); active = null; }
+        throw cause;
+      } finally { signal?.removeEventListener("abort", externalAbort); }
+    },
     /** Reprocess a stored difficulty from its local source cache; never fetch or reauthor Flow/audio. */
     async reprocessBoxing(handle, converterSettings) {
       assertOpen();
@@ -320,7 +380,7 @@ export function createAeroWebContentAuthoringService(options = {}) {
     /** @param {string} collectionId */
     async deleteCollection(collectionId) { assertOpen(); return persistence.deleteCollection(collectionKey(collectionId)); },
     /** @param {Readonly<Record<string, unknown>> | string} handle */
-    async loadPackage(handle) { assertOpen(); const record = await requireRecord(handle); return deepFreeze({ handle: persistenceHandle(persistence.kind, record.key, String(record.package.packageId), record.packageHash), package: /** @type {Record<string, unknown>} */ (cloneData(record.package)), assetPaths: Object.freeze(record.assets.map((entry) => entry.path)) }); },
+    async loadPackage(handle) { assertOpen(); const record = await requireRecord(handle); return deepFreeze({ handle: persistenceHandle(persistence.kind, record.key, String(record.package.packageId), record.packageHash), package: /** @type {Record<string, unknown>} */ (cloneData(record.package)), ...(Object.hasOwn(record, "musicalVariants") ? { musicalVariants: cloneData(record.musicalVariants) } : {}), assetPaths: Object.freeze(record.assets.map((entry) => entry.path)) }); },
     /** @param {Readonly<Record<string, unknown>> | string} handle @param {string} path */
     async readAsset(handle, path) { assertOpen(); if(typeof path!=="string"||!path||path.length>1024)throw authoringError("asset_path_invalid","Asset path must be a bounded string");const record = await requireRecord(handle); const normalized=path.normalize("NFC").replaceAll("\\","/").toLowerCase();const asset = record.assets.find((entry) => entry.path === normalized); if (!asset) throw authoringError("asset_not_found", "Authored package asset was not found"); return Uint8Array.from(asset.bytes); },
     /** @param {Readonly<Record<string, unknown>> | string} handle */
@@ -328,7 +388,7 @@ export function createAeroWebContentAuthoringService(options = {}) {
     async estimateStorage() { assertOpen(); return persistence.estimate(); },
     async migrateStorage() { assertOpen(); return persistence.migrate(); },
     /** @param {Readonly<Record<string, unknown>> | string} handle */
-    async exportPackage(handle) { assertOpen(); const key=keyFor(handle);const record=await persistence.getForExport(key);assertOpen();if(!record)throw authoringError("package_not_found","Authored package was not found");const exported = await exportAuthoredPackage({package:record.package,packageHash:record.packageHash,assets:record.assets}); return deepFreeze({ fileName: exported.fileName, mediaType: exported.mediaType, byteLength: exported.byteLength, bytes: Uint8Array.from(exported.bytes) }); },
+    async exportPackage(handle) { assertOpen(); const key=keyFor(handle);const record=await persistence.getForExport(key);assertOpen();if(!record)throw authoringError("package_not_found","Authored package was not found");const exported = await exportAuthoredPackage({package:record.package,packageHash:record.packageHash,assets:record.assets,...(Object.hasOwn(record,"musicalVariants")?{musicalVariants:record.musicalVariants}:{})}); return deepFreeze({ fileName: exported.fileName, mediaType: exported.mediaType, byteLength: exported.byteLength, bytes: Uint8Array.from(exported.bytes) }); },
     getCapabilities() { return deepFreeze({ providerNeutralSourceInput: true, conversionWorker: worker.kind === "worker", inlineWorkerFallback: worker.kind === "inline", cancellation: true, localPersistence: true, indexedDb: persistence.kind === "indexeddb", packageExport: true, sharedArrayBufferRequired: false, sourceCacheOptional: true }); },
     destroy() { if (destroyed) return; destroyed = true; active?.abort.abort(); active = null; if (ownsWorker) worker.destroy(); if (ownsPersistence) persistence.destroy(); listeners.clear(); snapshot = makeSnapshot(`destroyed-${sequence}`, "cancelled", snapshot.progress, snapshot.sourceId, snapshot.sourceVersionHash, snapshot.difficultyId, "service_destroyed", "Authoring service is destroyed", null); }
   };

@@ -36,6 +36,10 @@ export async function validateAuthoredPackage(packageValue) {
   if ([1,2,3,4].some((version)=>packageValue.schemaId===`aerobeat.song-package.v${version}`&&packageValue.schemaVersion===version)) issue("spawn_timing_reimport_required", "schemaId", "Prior package versions require reimport for source spawn timing");
   else if (packageValue.schemaId === "aerobeat.song-package.v5" && packageValue.schemaVersion === 5 && packageValue.packageVersion === "5.0.0") issue("flow_colliders_reimport_required", "schemaId", "Package predates explicit flow_colliders_v1 authoring and must be reimported");
   else if (packageValue.schemaId !== authoredPackageSchemaId || packageValue.schemaVersion !== authoredPackageSchemaVersion || packageValue.packageVersion !== authoredPackageVersion) issue("package_schema_invalid", "schemaId", `Package schema must be ${authoredPackageSchemaId} version ${authoredPackageSchemaVersion} / package ${authoredPackageVersion}`);
+  if (packageValue.schemaId === authoredPackageSchemaId && packageValue.schemaVersion === authoredPackageSchemaVersion) {
+    const keys = ["schemaId", "schemaVersion", "packageVersion", "packageId", "songId", "songName", "source", "notePalette", "song", "charts", "sets", "recipeDefinitions", "rulesetDefinitions", "conversionTrace", "presentationSuggestion"];
+    if (Reflect.ownKeys(packageValue).length !== keys.length || keys.some((key) => !Object.hasOwn(packageValue, key))) issue("package_shape_invalid", "", "Successor package must contain only exact authored fields");
+  }
   if (!nonEmpty(packageValue.packageId) || !nonEmpty(packageValue.songId)) issue("package_identity_invalid", "packageId", "Package and song identities are required");
   try {
     if (canonicalJson(packageValue.recipeDefinitions) !== canonicalJson(recipeDefinitions)) issue("recipe_definitions_invalid", "recipeDefinitions", "Recipe definitions must exactly match the frozen authoring contract");

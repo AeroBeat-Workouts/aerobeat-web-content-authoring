@@ -81,6 +81,26 @@ export async function inspectAuthoredPackageExport(bytes) {
   return Object.freeze({ schema: metadata.schema, version: metadata.version, packageHash: metadata.packageHash, packageId: typeof metadata.package.packageId==="string"?metadata.package.packageId:"", assets: Object.freeze(summaries) });
 }
 
+/**
+ * Decode an inspected export into private package and asset copies for persistence.
+ * Song-package schema validation remains the service's responsibility.
+ * @param {Uint8Array} bytes
+ */
+export async function readAuthoredPackageExport(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 12 || bytes.byteLength > maximumMetadataBytes + maximumTotalAssetBytes + 12) throw exportError("export_magic_invalid", "Authored package export bytes are invalid");
+  const copy = Uint8Array.from(bytes);
+  const inspected = await inspectAuthoredPackageExport(copy);
+  const length = new DataView(copy.buffer).getUint32(8, true);
+  const metadata = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(copy.subarray(12, 12 + length)));
+  const dataStart = 12 + length;
+  return {
+    package: /** @type {Record<string, unknown>} */ (metadata.package),
+    packageHash: /** @type {string} */ (metadata.packageHash),
+    assets: inspected.assets.map((asset) => ({ path: asset.path, bytes: copy.slice(dataStart + asset.offset, dataStart + asset.offset + asset.byteLength), contentHash: `sha256:${asset.sha256}` })),
+    ...(inspected.version === 2 ? { musicalVariants: metadata.musicalVariants } : {})
+  };
+}
+
 /** @param {unknown} value @param {readonly string[]} keys */
 function hasExactKeys(value,keys){if(!isPlainRecord(value)||Reflect.ownKeys(value).length!==keys.length)return false;return keys.every((key)=>{const descriptor=Object.getOwnPropertyDescriptor(value,key);return descriptor&&"value" in descriptor&&descriptor.enumerable;});}
 /** @param {Record<string, unknown>} value @param {string} key */
