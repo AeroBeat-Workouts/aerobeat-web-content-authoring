@@ -105,6 +105,88 @@ export function bakeMusicalVariantPlan(input) {
   return { variant, initialState: stateAt(variant, 0), transitions };
 }
 
+/** @typedef {'left' | 'right'} KneeHand */
+/** @typedef {{prepareMs: number, holdMs: number, descentMs: number, recoveryMs: number}} KneeDurations */
+/** @typedef {{prepareStartMs: number, holdStartMs: number, descentStartMs: number, contactMs: number, recoveryEndMs: number}} KneePhases */
+/** @typedef {{hands: readonly KneeHand[], startMs: number, endMs: number}} HandActivityInterval */
+/** @typedef {{eventId: string, sourceCandidateId: string, actionType: 'knee_drop_left' | 'knee_drop_right', endpointSide: KneeHand, placement: {kind: 'calibrated_upper_reach', side: KneeHand}, hands: KneeHand[], phases: KneePhases}} MusicalKneeCue */
+/** @typedef {{eventId: string, hands: KneeHand[], startMs: number, endMs: number}} MusicalKneeReservation */
+
+/**
+ * Plan upper-body knee cues from analyzed drops only, never old knee chart beats
+ * or leg tracking. Contact is the EXACT analyzed chart time, already including
+ * audio lead once. No beat snapping, shifting, or timing/device defaults apply.
+ * Caller supplies all hand activity spans; touching closed intervals conflict.
+ * Hands must be canonical: ['left'], ['right'], or ['left', 'right'].
+ * This is planner data, not a new top-level annotation/transport format.
+ *
+ * @param {{analysis: unknown, durationMs: number, hands: readonly KneeHand[], durations: KneeDurations, handActivityIntervalsMs: readonly HandActivityInterval[]}} input
+ * @returns {{hands: KneeHand[], durations: KneeDurations, cues: MusicalKneeCue[], reservations: MusicalKneeReservation[]}}
+ */
+export function bakeMusicalKneePlan(input) {
+  const { analysis, durationMs, hands, durations, handActivityIntervalsMs } = input;
+  if (!finiteNonnegative(durationMs)) throw new TypeError("Invalid knee durationMs");
+  if (!isKneeHands(hands)) throw new TypeError("Canonical explicit knee hands required");
+  if (!record(durations) || Object.keys(durations).length !== 4 ||
+      ![durations.prepareMs, durations.holdMs, durations.descentMs, durations.recoveryMs].every((value) => finiteNonnegative(value) && value > 0)) {
+    throw new TypeError("Explicit finite positive knee durations required");
+  }
+  if (!Number.isFinite(durations.prepareMs + durations.holdMs + durations.descentMs + durations.recoveryMs)) {
+    throw new RangeError("Knee duration sum exceeds finite timeline");
+  }
+  if (!Array.isArray(handActivityIntervalsMs) || handActivityIntervalsMs.length > maximumReservations) {
+    throw new RangeError("Invalid knee hand activity intervals");
+  }
+  /** @type {OccupiedInterval[]} */
+  const involved = [];
+  for (const interval of handActivityIntervalsMs) {
+    if (!record(interval) || !isKneeHands(interval.hands) || !finiteNonnegative(interval.startMs) ||
+        !finiteNonnegative(interval.endMs) || interval.endMs < interval.startMs) throw new TypeError("Invalid knee hand activity interval");
+    if (interval.hands.some((hand) => hands.includes(hand))) involved.push({ startMs: interval.startMs, endMs: interval.endMs });
+  }
+  involved.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  /** @type {OccupiedInterval[]} */
+  const merged = [];
+  for (const interval of involved) {
+    const previous = merged[merged.length - 1];
+    if (previous && interval.startMs <= previous.endMs) previous.endMs = Math.max(previous.endMs, interval.endMs);
+    else merged.push(interval);
+  }
+  /** @type {MusicalKneeCue[]} */
+  const cues = [];
+  /** @type {MusicalKneeReservation[]} */
+  const reservations = [];
+  let previousRecoveryEndMs = -Infinity;
+  for (const candidate of readCandidates(analysis)) {
+    if (candidate.kind !== "drop") continue;
+    const contactMs = candidate.timeMs;
+    const descentStartMs = contactMs - durations.descentMs;
+    const holdStartMs = descentStartMs - durations.holdMs;
+    const prepareStartMs = holdStartMs - durations.prepareMs;
+    const recoveryEndMs = contactMs + durations.recoveryMs;
+    if (prepareStartMs < 0 || !Number.isFinite(recoveryEndMs) || recoveryEndMs > durationMs ||
+        prepareStartMs <= previousRecoveryEndMs || overlaps(merged, prepareStartMs, recoveryEndMs)) continue;
+    const eventId = `knee:${hands.join('+')}:drop:${candidate.id}`;
+    // A singleton follows its active hand; both-hand endpoints alternate only
+    // when a cue is accepted, never when a conflicting candidate is omitted.
+    const endpointSide = hands.length === 1 ? hands[0] : cues.length % 2 === 0 ? "left" : "right";
+    cues.push({ eventId, sourceCandidateId: candidate.id, hands: [...hands], endpointSide,
+      actionType: endpointSide === "left" ? "knee_drop_left" : "knee_drop_right",
+      placement: { kind: "calibrated_upper_reach", side: endpointSide },
+      phases: { prepareStartMs, holdStartMs, descentStartMs, contactMs, recoveryEndMs } });
+    reservations.push({ eventId, hands: [...hands], startMs: prepareStartMs, endMs: recoveryEndMs });
+    previousRecoveryEndMs = recoveryEndMs;
+  }
+  return { hands: [...hands], durations: { prepareMs: durations.prepareMs, holdMs: durations.holdMs,
+    descentMs: durations.descentMs, recoveryMs: durations.recoveryMs }, cues, reservations };
+}
+
+/** @param {unknown} value @returns {value is readonly KneeHand[]} */
+function isKneeHands(value) {
+  return Array.isArray(value) && ((value.length === 1 && (value[0] === "left" || value[0] === "right")) ||
+    (value.length === 2 && value[0] === "left" && value[1] === "right"));
+}
+
 /** @param {MusicalVariant} variant @param {number} index @returns {VariantState} */
 function stateAt(variant, index) {
   if (variant === "mixed") return { mode: index % 2 === 0 ? "flow" : "boxing" };

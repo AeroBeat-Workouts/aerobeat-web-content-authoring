@@ -174,6 +174,16 @@ The public `@aerobeat/web-content-authoring/musical-variant-annotations` subpath
 
 `exportConvertedPackages` carries an optional bundle `musicalVariants` through real rendered-audio attachment. It first validates every original package/hash and binding, then clones and rebinds only package hashes to all final audio-attached packages. Every difficulty receives the same final sidecar. Charts, plans, timing, policy and caller data are unchanged. Pair this producer with the content reader that supports metadata version2 and `getMusicalVariants()`; this transport alone does not enable gameplay switching.
 
+### Upper-body knee phases (annotation v2)
+
+Import `bakeMusicalKneePlan` from the existing `/musical-variant-planner` subpath. Its input is `{analysis,durationMs,hands,durations,handActivityIntervalsMs}`. Choose canonical hands `["left"]`, `["right"]` or `["left","right"]` and explicitly supply positive finite `prepareMs`, `holdMs`, `descentMs`, `recoveryMs` durations. Supply whole occupied hand windows, including ordinary spawn/judgement activity and global transitions reserved as both hands. Other-hand-only activity does not block a singleton. There are no guessed physical defaults.
+
+The result is `{hands,durations,cues,reservations}`. Every cue has `{eventId,sourceCandidateId,hands,endpointSide,actionType,placement,phases}`. `actionType` is `knee_drop_left` or `knee_drop_right`; placement is `{kind:"calibrated_upper_reach",side:endpointSide}`. Singleton endpoints follow that hand; both-hand endpoints alternate accepted cues starting left. Absolute phases are `prepareStartMs`, `holdStartMs`, `descentStartMs`, `contactMs`, `recoveryEndMs`. Contact is exactly the analyzed drop's **already lead-adjusted** `chartSeconds * 1000`, without snapping or a second lead. Reservations `{eventId,hands,startMs,endMs}` cover full preparation through recovery. Unsafe or out-of-song cues are omitted, not shifted. No evidence yields no cues.
+
+On `/musical-variant-annotations`, `validateMusicalKneePlan(value,durationMs)` validates and returns that same plan; `musicalVariantAnnotationsV2Schema` describes the new closed annotation version. Existing `musicalVariantAnnotationsSchema` remains exact v1. Explicit annotation `schemaVersion:2,plannerVersion:"2.0.0"` adds only `kneePlans`: one to three unique profiles sorted by `hands.join('+')`. The existing annotation/binding validators accept either explicit version. The **container metadata stays version2** for either selected annotation version; song-package v6 is unchanged.
+
+The normal runtime composer binds planner `eventId` to the actual selected chart/package and uses a distinct knee plan/score identity. These timed actions never reinterpret legacy leg-knee beats or invent `authoredBeat`. Seated and one-handed modifiers consume the same calibrated upper-reach contract. Runtime integration, real music review and device tuning remain separate; synthetic transport tests are not physical acceptance.
+
 ## Validation
 
 ```bash

@@ -48,6 +48,45 @@ export const musicalVariantAnnotationsSchema = {
   }
 };
 
+const kneeHandsSchema = { type: "array", enum: [["left"], ["right"], ["left", "right"]] };
+const kneeEventIdentity = { type: "string", minLength: 1, maxLength: 280 };
+const kneePlanSchema = {
+  type: "object", additionalProperties: false, required: ["hands", "durations", "cues", "reservations"],
+  properties: {
+    hands: kneeHandsSchema,
+    durations: { type: "object", additionalProperties: false, required: ["prepareMs", "holdMs", "descentMs", "recoveryMs"], properties: {
+      prepareMs: { type: "number", exclusiveMinimum: 0 }, holdMs: { type: "number", exclusiveMinimum: 0 },
+      descentMs: { type: "number", exclusiveMinimum: 0 }, recoveryMs: { type: "number", exclusiveMinimum: 0 }
+    } },
+    cues: { type: "array", maxItems: 4_096, items: {
+      type: "object", additionalProperties: false, required: ["eventId", "sourceCandidateId", "hands", "endpointSide", "actionType", "placement", "phases"],
+      properties: {
+        eventId: kneeEventIdentity, sourceCandidateId: identity, hands: kneeHandsSchema,
+        endpointSide: { enum: ["left", "right"] }, actionType: { enum: ["knee_drop_left", "knee_drop_right"] },
+        placement: { type: "object", additionalProperties: false, required: ["kind", "side"], properties: { kind: { const: "calibrated_upper_reach" }, side: { enum: ["left", "right"] } } },
+        phases: { type: "object", additionalProperties: false, required: ["prepareStartMs", "holdStartMs", "descentStartMs", "contactMs", "recoveryEndMs"], properties: {
+          prepareStartMs: milliseconds, holdStartMs: milliseconds, descentStartMs: milliseconds, contactMs: milliseconds, recoveryEndMs: milliseconds
+        } }
+      }
+    } },
+    reservations: { type: "array", maxItems: 4_096, items: {
+      type: "object", additionalProperties: false, required: ["eventId", "hands", "startMs", "endMs"],
+      properties: { eventId: kneeEventIdentity, hands: kneeHandsSchema, startMs: milliseconds, endMs: milliseconds }
+    } }
+  }
+};
+
+/** Explicit v2 extension; the published v1 schema remains unchanged and independent. */
+export const musicalVariantAnnotationsV2Schema = {
+  ...structuredClone(musicalVariantAnnotationsSchema),
+  required: [...musicalVariantAnnotationsSchema.required, "kneePlans"],
+  properties: {
+    ...structuredClone(musicalVariantAnnotationsSchema.properties),
+    schemaVersion: { const: 2 }, plannerVersion: { const: "2.0.0" },
+    kneePlans: { type: "array", minItems: 1, maxItems: 3, items: structuredClone(kneePlanSchema) }
+  }
+};
+
 /**
  * Validate standalone sidecar data, never existing song-package fields.
  * Does not recompute canonical beat mapping, acoustic shift, or chart reservations:
@@ -58,9 +97,21 @@ export const musicalVariantAnnotationsSchema = {
  * @throws {TypeError | RangeError}
  */
 export function validateMusicalVariantAnnotations(value) {
-  const root = object(value, ["schema", "schemaVersion", "plannerVersion", "durationMs", "policy", "lateJudgementMs", "activityIntervalsMs", "chartBindings", "plans"]);
-  if (root.schema !== "aerobeat.musical-variants" || root.schemaVersion !== 1 || root.plannerVersion !== "1.0.0") throw new TypeError("Unsupported musical variant annotation version");
+  const versionDescriptor = value && typeof value === "object" ? Object.getOwnPropertyDescriptor(value, "schemaVersion") : undefined;
+  const v2 = versionDescriptor && "value" in versionDescriptor && versionDescriptor.value === 2;
+  const keys = ["schema", "schemaVersion", "plannerVersion", "durationMs", "policy", "lateJudgementMs", "activityIntervalsMs", "chartBindings", "plans"];
+  const root = object(value, v2 ? [...keys, "kneePlans"] : keys);
+  if (root.schema !== "aerobeat.musical-variants" || root.schemaVersion !== (v2 ? 2 : 1) || root.plannerVersion !== (v2 ? "2.0.0" : "1.0.0")) throw new TypeError("Unsupported musical variant annotation version");
   const duration = number(root.durationMs);
+  if (v2) {
+    let previousProfile = "";
+    for (const plan of kneeArray(root.kneePlans, 3, 1)) {
+      validateMusicalKneePlan(plan, duration);
+      const profile = kneeHands(packageData(plan, "hands"));
+      if (profile <= previousProfile) throw new TypeError("Knee plans must have unique ascending hand profiles");
+      previousProfile = profile;
+    }
+  }
   number(root.lateJudgementMs);
   const policy = object(root.policy, policyKeys);
   const cueLead = number(policy.cueLeadMs, Number.MAX_VALUE), recovery = number(policy.recoveryMs, Number.MAX_VALUE), spacing = number(policy.minimumSpacingMs, Number.MAX_VALUE);
@@ -115,6 +166,63 @@ export function validateMusicalVariantAnnotations(value) {
     }
   }
   return value;
+}
+
+/**
+ * Validate one closed upper-body knee phase plan, not its acoustic evidence or
+ * caller-supplied full hand activity. Global cuts belong in that activity as both hands.
+ * @template T
+ * @param {T} value
+ * @param {number} durationMs
+ * @returns {T} The same plan, without mutation or copying.
+ */
+export function validateMusicalKneePlan(value, durationMs) {
+  number(durationMs);
+  const plan = object(value, ["hands", "durations", "cues", "reservations"]);
+  const profile = kneeHands(plan.hands);
+  const durations = object(plan.durations, ["prepareMs", "holdMs", "descentMs", "recoveryMs"]);
+  const prepare = number(durations.prepareMs, Number.MAX_VALUE), hold = number(durations.holdMs, Number.MAX_VALUE);
+  const descent = number(durations.descentMs, Number.MAX_VALUE), recovery = number(durations.recoveryMs, Number.MAX_VALUE);
+  if (prepare === 0 || hold === 0 || descent === 0 || recovery === 0 || !Number.isFinite(prepare + hold + descent + recovery)) throw new RangeError("Explicit finite positive knee durations required");
+  const cues = kneeArray(plan.cues, 4_096), reservations = kneeArray(plan.reservations, 4_096);
+  if (cues.length !== reservations.length) throw new TypeError("Knee reservations must match cues one-to-one");
+  const ids = new Set();
+  let previousContact = -Infinity, previousEnd = -Infinity;
+  for (let index = 0; index < cues.length; index += 1) {
+    const cue = object(cues[index], ["eventId", "sourceCandidateId", "hands", "endpointSide", "actionType", "placement", "phases"]);
+    const candidate = text(cue.sourceCandidateId), eventId = text(cue.eventId, 280);
+    if (eventId !== `knee:${profile}:drop:${candidate}` || ids.has(eventId) || kneeHands(cue.hands) !== profile) throw new TypeError("Invalid knee cue identity/hands");
+    ids.add(eventId);
+    const endpoint = profile === "left+right" ? (index % 2 === 0 ? "left" : "right") : profile;
+    const placement = object(cue.placement, ["kind", "side"]);
+    if (cue.endpointSide !== endpoint || cue.actionType !== `knee_drop_${endpoint}` || placement.kind !== "calibrated_upper_reach" || placement.side !== endpoint) throw new TypeError("Invalid knee endpoint action/placement");
+    const phases = object(cue.phases, ["prepareStartMs", "holdStartMs", "descentStartMs", "contactMs", "recoveryEndMs"]);
+    const start = number(phases.prepareStartMs, durationMs), held = number(phases.holdStartMs, durationMs);
+    const descending = number(phases.descentStartMs, durationMs), contact = number(phases.contactMs, durationMs), end = number(phases.recoveryEndMs, durationMs);
+    // Use the planner's exact subtraction order rather than subtracting adjacent
+    // phases back into durations, which loses precision for fractional milliseconds.
+    if (descending !== contact - descent || held !== descending - hold || start !== held - prepare || end !== contact + recovery ||
+        start > held || held > descending || descending > contact || contact > end || contact <= previousContact || start <= previousEnd) throw new RangeError("Invalid knee phase timing/order");
+    const reservation = object(reservations[index], ["eventId", "hands", "startMs", "endMs"]);
+    if (reservation.eventId !== eventId || kneeHands(reservation.hands) !== profile || reservation.startMs !== start || reservation.endMs !== end) throw new TypeError("Knee reservation must cover its complete cue window");
+    previousContact = contact; previousEnd = end;
+  }
+  return value;
+}
+
+/** @param {unknown} value @returns {string} */
+function kneeHands(value) {
+  const hands = kneeArray(value, 2, 1);
+  if (hands.length === 1 && (hands[0] === "left" || hands[0] === "right")) return hands[0];
+  if (hands.length === 2 && hands[0] === "left" && hands[1] === "right") return "left+right";
+  throw new TypeError("Expected canonical knee hands");
+}
+
+/** @param {unknown} value @param {number} maximum @param {number} [minimum] @returns {unknown[]} */
+function kneeArray(value, maximum, minimum = 0) {
+  const entries = array(value, maximum, minimum);
+  if (Object.getPrototypeOf(entries) !== Array.prototype || Reflect.ownKeys(entries).length !== entries.length + 1) throw new TypeError("Unexpected knee array fields");
+  return entries;
 }
 
 /**
