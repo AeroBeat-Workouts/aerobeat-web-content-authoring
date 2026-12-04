@@ -1,0 +1,160 @@
+// @ts-check
+import { maximumAuthoredTimelineMs } from "@aerobeat/web-contracts/authored-timing";
+
+const variants = ["mixed", "ninety", "full-circle"];
+const milliseconds = { type: "number", minimum: 0, maximum: maximumAuthoredTimelineMs };
+const identity = { type: "string", minLength: 1, maxLength: 256 };
+const mixedState = { type: "object", additionalProperties: false, required: ["mode"], properties: { mode: { enum: ["flow", "boxing"] } } };
+const headingState = {
+  type: "object", additionalProperties: false, required: ["clockPosition", "headingDegrees"],
+  properties: { clockPosition: { type: "integer", minimum: 1, maximum: 12 }, headingDegrees: { type: "integer", minimum: 0, maximum: 330, multipleOf: 30 } }
+};
+const policyKeys = ["cueLeadMs", "recoveryMs", "maximumShiftMs", "minimumSpacingMs", "beatStep"];
+
+/** Closed structural schema. Cross-field ordering, timing and state rules are enforced by the validator. */
+export const musicalVariantAnnotationsSchema = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  type: "object", additionalProperties: false,
+  required: ["schema", "schemaVersion", "plannerVersion", "durationMs", "policy", "lateJudgementMs", "activityIntervalsMs", "chartBindings", "plans"],
+  properties: {
+    schema: { const: "aerobeat.musical-variants" }, schemaVersion: { const: 1 }, plannerVersion: { const: "1.0.0" },
+    durationMs: milliseconds, lateJudgementMs: milliseconds,
+    policy: {
+      type: "object", additionalProperties: false, required: policyKeys,
+      properties: { cueLeadMs: { type: "number", minimum: 0 }, recoveryMs: { type: "number", minimum: 0 }, maximumShiftMs: { type: "number", minimum: 0 }, minimumSpacingMs: { type: "number", minimum: 0 }, beatStep: { type: "number", exclusiveMinimum: 0 } }
+    },
+    activityIntervalsMs: { type: "array", maxItems: 65_536, items: {
+      type: "object", additionalProperties: false, required: ["startMs", "endMs"], properties: { startMs: milliseconds, endMs: milliseconds }
+    } },
+    chartBindings: { type: "array", minItems: 1, maxItems: 4_096, items: {
+      type: "object", additionalProperties: false, required: ["packageId", "packageHash", "chartIds"],
+      properties: { packageId: identity, packageHash: { type: "string", pattern: "^sha256:[0-9a-f]{64}$" }, chartIds: { type: "array", minItems: 1, maxItems: 4_096, uniqueItems: true, items: identity } }
+    } },
+    plans: { type: "array", minItems: 1, maxItems: 3, items: { oneOf: variants.map((variant) => ({
+      type: "object", additionalProperties: false, required: ["variant", "initialState", "transitions"],
+      properties: {
+        variant: { const: variant }, initialState: variant === "mixed" ? mixedState : headingState,
+        transitions: { type: "array", maxItems: 4_096, items: {
+          type: "object", additionalProperties: false,
+          required: ["id", "sourceCandidateId", "sourceCandidateKind", "cueTimeMs", "cutTimeMs", "authoredBeat", "state"],
+          properties: {
+            id: { type: "string", minLength: 1, maxLength: 280 }, sourceCandidateId: identity, sourceCandidateKind: { enum: ["section", "drop"] },
+            cueTimeMs: milliseconds, cutTimeMs: milliseconds, authoredBeat: { type: "number", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+            state: variant === "mixed" ? mixedState : headingState
+          }
+        } }
+      }
+    })) } }
+  }
+};
+
+/**
+ * Validate standalone sidecar data, never existing song-package fields.
+ * Does not recompute canonical beat mapping, acoustic shift, or chart reservations:
+ * their source inputs are intentionally absent from this sidecar.
+ * @template T
+ * @param {T} value
+ * @returns {T} The same input reference, without mutation.
+ * @throws {TypeError | RangeError}
+ */
+export function validateMusicalVariantAnnotations(value) {
+  const root = object(value, ["schema", "schemaVersion", "plannerVersion", "durationMs", "policy", "lateJudgementMs", "activityIntervalsMs", "chartBindings", "plans"]);
+  if (root.schema !== "aerobeat.musical-variants" || root.schemaVersion !== 1 || root.plannerVersion !== "1.0.0") throw new TypeError("Unsupported musical variant annotation version");
+  const duration = number(root.durationMs);
+  number(root.lateJudgementMs);
+  const policy = object(root.policy, policyKeys);
+  const cueLead = number(policy.cueLeadMs, Number.MAX_VALUE), recovery = number(policy.recoveryMs, Number.MAX_VALUE), spacing = number(policy.minimumSpacingMs, Number.MAX_VALUE);
+  number(policy.maximumShiftMs, Number.MAX_VALUE);
+  const beatStep = number(policy.beatStep, Number.MAX_VALUE);
+  if (beatStep === 0) throw new RangeError("beatStep must be positive");
+  const activities = array(root.activityIntervalsMs, 65_536).map((entry) => {
+    const interval = object(entry, ["startMs", "endMs"]);
+    const start = number(interval.startMs, duration), end = number(interval.endMs, duration);
+    if (end < start) throw new RangeError("Reversed activity interval");
+    return { start, end };
+  });
+  let previousPackage = "";
+  for (const entry of array(root.chartBindings, 4_096, 1)) {
+    const binding = object(entry, ["packageId", "packageHash", "chartIds"]);
+    const packageId = text(binding.packageId);
+    if (packageId <= previousPackage) throw new TypeError("Bindings must have unique ascending package IDs");
+    previousPackage = packageId;
+    if (typeof binding.packageHash !== "string" || !/^sha256:[0-9a-f]{64}$/.test(binding.packageHash)) throw new TypeError("Invalid package hash");
+    let previousChart = "";
+    for (const chart of array(binding.chartIds, 4_096, 1)) {
+      const chartId = text(chart);
+      if (chartId <= previousChart) throw new TypeError("Chart IDs must be unique and ascending");
+      previousChart = chartId;
+    }
+  }
+  let previousVariant = -1;
+  const ids = new Set();
+  for (const entry of array(root.plans, 3, 1)) {
+    const plan = object(entry, ["variant", "initialState", "transitions"]);
+    const variant = text(plan.variant), rank = variants.indexOf(variant);
+    if (rank <= previousVariant || rank === -1) throw new TypeError("Variants must be unique in canonical order");
+    previousVariant = rank;
+    state(plan.initialState, variant, 0);
+    let previousCut = -Infinity, previousRecovery = -Infinity, previousBeat = -Infinity;
+    const candidates = new Set();
+    const transitions = array(plan.transitions, 4_096);
+    for (let index = 0; index < transitions.length; index += 1) {
+      const cut = object(transitions[index], ["id", "sourceCandidateId", "sourceCandidateKind", "cueTimeMs", "cutTimeMs", "authoredBeat", "state"]);
+      const id = text(cut.id, 280), candidate = text(cut.sourceCandidateId);
+      if (cut.sourceCandidateKind !== "section" && cut.sourceCandidateKind !== "drop") throw new TypeError("Invalid candidate kind");
+      const candidateKey = `${cut.sourceCandidateKind}:${candidate}`;
+      if (id !== `${variant}:${candidateKey}` || ids.has(id) || candidates.has(candidateKey)) throw new TypeError("Invalid or duplicate transition identity");
+      ids.add(id); candidates.add(candidateKey);
+      const cue = number(cut.cueTimeMs, duration), time = number(cut.cutTimeMs, duration), beat = number(cut.authoredBeat, Number.MAX_SAFE_INTEGER);
+      if (cue > time || cue !== time - cueLead || time + recovery > duration || cue <= previousRecovery || time - previousCut < spacing || beat <= previousBeat) throw new RangeError("Invalid transition timing/order");
+      // Closed activity/preparation/recovery intervals must not touch.
+      if (activities.some(({ start, end }) => start <= time + recovery && end >= cue)) throw new RangeError("Transition overlaps scheduled activity");
+      state(cut.state, variant, index + 1);
+      previousCut = time; previousRecovery = time + recovery; previousBeat = beat;
+    }
+  }
+  return value;
+}
+
+/** @param {unknown} value @param {string[]} keys @returns {Record<string, unknown>} */
+function object(value, keys) {
+  if (typeof value !== "object" || value === null || Array.isArray(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw new TypeError("Expected plain annotation object");
+  const own = Reflect.ownKeys(value);
+  if (own.length !== keys.length || own.some((key) => typeof key !== "string" || !keys.includes(key))) throw new TypeError("Unexpected or missing annotation fields");
+  for (const key of keys) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) throw new TypeError("Expected own enumerable data fields");
+  }
+  return /** @type {Record<string, unknown>} */ (value);
+}
+/** @param {unknown} value @param {number} maximum @param {number} [minimum] @returns {unknown[]} */
+function array(value, maximum, minimum = 0) {
+  if (!Array.isArray(value) || value.length < minimum || value.length > maximum || Object.keys(value).length !== value.length) throw new TypeError("Invalid annotation array");
+  for (let index = 0; index < value.length; index += 1) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    if (!descriptor || !("value" in descriptor)) throw new TypeError("Expected dense data array");
+  }
+  return value;
+}
+/** @param {unknown} value @param {number} [maximum] @returns {number} */
+function number(value, maximum = maximumAuthoredTimelineMs) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > maximum) throw new RangeError("Invalid annotation number");
+  return value;
+}
+/** @param {unknown} value @param {number} [maximum] @returns {string} */
+function text(value, maximum = 256) {
+  if (typeof value !== "string" || value.length === 0 || value.length > maximum) throw new TypeError("Invalid annotation identity");
+  return value;
+}
+/** @param {unknown} value @param {string} variant @param {number} index */
+function state(value, variant, index) {
+  if (variant === "mixed") {
+    const record = object(value, ["mode"]);
+    if (record.mode !== (index % 2 === 0 ? "flow" : "boxing")) throw new TypeError("Invalid alternating Mixed state");
+  } else {
+    const record = object(value, ["clockPosition", "headingDegrees"]);
+    const offsets = [0, 1, 2, 1, 0, -1, -2, -1];
+    const position = variant === "ninety" ? (offsets[index % 8] + 12) % 12 : index % 12;
+    if (record.clockPosition !== (position || 12) || record.headingDegrees !== position * 30) throw new TypeError("Invalid heading state sequence");
+  }
+}

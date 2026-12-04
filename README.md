@@ -125,6 +125,35 @@ Focused check: `node scripts/validate-musical-variant-planner.js`.
 The bounded computation limits and actual validation are recorded in
 `.plans/2026-12-03-musical-variant-planner.md`.
 
+### Standalone musical variant annotations
+
+The root and `@aerobeat/web-content-authoring/musical-variant-annotations`
+export `musicalVariantAnnotationsSchema` (closed JSON Schema) and
+`validateMusicalVariantAnnotations(value)`. Validation returns the same input
+reference without mutation; invalid data throws `TypeError` or `RangeError`.
+This is a standalone sidecar, **not** a new field accepted by strict song packages.
+
+Its exact top-level fields are `schema: "aerobeat.musical-variants"`,
+`schemaVersion: 1`, `plannerVersion: "1.0.0"`, `durationMs`, `policy`,
+`lateJudgementMs`, `activityIntervalsMs`, `chartBindings`, and `plans`.
+Policy is the five explicit planner values above. Activities are
+`{startMs,endMs}` intervals; bindings are `{packageId,packageHash,chartIds}`
+with lowercase prefixed SHA-256 hashes. Bindings sort by package ID and chart
+IDs sort by code point, without duplicates. Select one or more plans in
+`mixed`, `ninety`, `full-circle` order. Plans are exact planner output, including
+empty transition lists. Every object rejects unknown fields.
+
+Finite fractional milliseconds are supported within the canonical 24-hour
+timeline. The validator checks cue/recovery bounds, spacing, disjoint preparation,
+scheduled activity conflicts, exact transition identities and the planner's
+initial/alternating/clock state sequences. Complete chart reservation safety,
+canonical beat-to-time mapping and candidate shift cannot be recomputed from
+this sidecar alone: callers must supply those inputs to the planner. This module
+does not connect generation, persistence, export, or runtime Play.
+
+Focused check: `node scripts/validate-musical-variant-annotations.js` (also in
+`npm run test:unit`).
+
 ## Worker Protocol
 
 The request, message, and nested result protocol is version 2 and uses exact, bounded, job-bound structured-clone-safe shapes containing plain data plus one selected `Uint8Array`. Its `aerobeat.authoring-source.v2` manifest preserves independent Info format/version/path/hash and selected beatmap format/version/path/hash fields, with an explicit difficulty `notePalette` of song authority or `null`; there is no `sourceFormatMajor` alias. Main and Worker independently revalidate the palette shape and exact Info/difficulty hash provenance, and manifest/options identities must agree. It does not require `SharedArrayBuffer`. A real disposable module Worker adapter and deterministic inline fallback are provided. Browser Worker transfer detaches its private request copy rather than the vendor source closure; cancellation, replacement, destruction, malformed messages, and mismatched job IDs settle exactly once.
