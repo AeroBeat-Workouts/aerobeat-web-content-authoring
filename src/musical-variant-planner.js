@@ -143,8 +143,14 @@ export function bakeAuthoredVariantPlan(input) {
     const cueTimeMs = cutTimeMs - policy.cueLeadMs, end = cutTimeMs + policy.recoveryMs;
     if (cueTimeMs < 0 || end > durationMs || (variant !== "mixed" && cutTimeMs >= durationMs) || cueTimeMs <= previousEnd || cutTimeMs - previousCut < policy.minimumSpacingMs || action.authoredBeat <= previousBeat ||
         occupiedIntervalsMs.some((span) => span.startMs <= end && span.endMs >= cueTimeMs)) continue;
-    transitions.push({ id: `${variant}:authored:${action.id}`, sourceCandidateId: action.id, sourceCandidateKind: "authored", authoredBeat: action.authoredBeat, cueTimeMs, cutTimeMs, state: stateAt(variant, transitions.length + 1) });
+    // The approved one-song manual review turns left once, then returns right.
+    const state = variant === "ninety" ? { clockPosition: transitions.length % 2 === 0 ? 11 : 12, headingDegrees: transitions.length % 2 === 0 ? 330 : 0 } : stateAt(variant, transitions.length + 1);
+    transitions.push({ id: `${variant}:authored:${action.id}`, sourceCandidateId: action.id, sourceCandidateKind: "authored", authoredBeat: action.authoredBeat, cueTimeMs, cutTimeMs, state });
     previousEnd = end; previousCut = cutTimeMs; previousBeat = action.authoredBeat;
+  }
+  if (variant === "ninety") {
+    transitions.length -= transitions.length % 2;
+    return { variant, initialState: stateAt(variant, 0), transitions };
   }
   return finishPlan(variant, transitions);
 }

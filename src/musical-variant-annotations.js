@@ -187,7 +187,7 @@ export function validateMusicalVariantAnnotations(value) {
       if (cue > time || cue !== time - cueLead || time + recovery > duration || cue <= previousRecovery || time - previousCut < spacing || beat <= previousBeat) throw new RangeError("Invalid transition timing/order");
       // Closed activity/preparation/recovery intervals must not touch.
       if (activities.some(({ start, end }) => start <= time + recovery && end >= cue)) throw new RangeError("Transition overlaps scheduled activity");
-      state(cut.state, variant, index + 1);
+      state(cut.state, variant, index + 1, v3 && cut.sourceCandidateKind === "authored");
       previousCut = time; previousRecovery = time + recovery; previousBeat = beat;
     }
   }
@@ -379,15 +379,15 @@ function text(value, maximum = 256) {
   if (typeof value !== "string" || value.length === 0 || value.length > maximum) throw new TypeError("Invalid annotation identity");
   return value;
 }
-/** @param {unknown} value @param {string} variant @param {number} index */
-function state(value, variant, index) {
+/** @param {unknown} value @param {string} variant @param {number} index @param {boolean} [authored] */
+function state(value, variant, index, authored = false) {
   if (variant === "mixed") {
     const record = object(value, ["mode"]);
     if (record.mode !== (index % 2 === 0 ? "flow" : "boxing")) throw new TypeError("Invalid alternating Mixed state");
   } else {
     const record = object(value, ["clockPosition", "headingDegrees"]);
     const offsets = [0, 1, 2, 1, 0, -1, -2, -1];
-    const position = variant === "ninety" ? (offsets[index % 8] + 12) % 12 : index % 12;
+    const position = variant === "ninety" ? (authored ? (index % 2 === 0 ? 0 : 11) : (offsets[index % 8] + 12) % 12) : index % 12;
     if (record.clockPosition !== (position || 12) || record.headingDegrees !== position * 30) throw new TypeError("Invalid heading state sequence");
   }
 }

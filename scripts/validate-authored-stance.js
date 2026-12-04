@@ -93,8 +93,9 @@ for (const variant of /** @type {const} */ (["ninety", "full-circle"])) {
     const complete = bakeAuthoredVariantPlan({ ...manualInput, variant, durationMs: 30000,
       timing: { ...timing, anchorMs: 0, tempoSegments: [{ startBeat: 0, bpm: 120 }], stopSegments: [] },
       actions: Array.from({ length: count }, (_, i) => ({ id: `manual-${i}`, authoredBeat: (i + 1) * 2 })) });
-    const cycle = variant === "ninety" ? 4 : 12;
+    const cycle = variant === "ninety" ? 2 : 12;
     assert.equal(complete.transitions.length, count - count % cycle);
+    if (variant === "ninety" && complete.transitions.length) assert.deepEqual(complete.transitions.slice(0, 2).map((cut) => cut.state), [{ clockPosition: 11, headingDegrees: 330 }, { clockPosition: 12, headingDegrees: 0 }], "manual review is12→11→12, left then right");
     assert.deepEqual(complete.transitions.at(-1)?.state ?? complete.initialState, { clockPosition: 12, headingDegrees: 0 });
     assert.ok(complete.transitions.every((cut) => cut.sourceCandidateKind === "authored" && cut.cutTimeMs < 30000));
     validateMusicalVariantAnnotations({ ...manualAnnotations, durationMs: 30000, plans: [complete] });

@@ -202,9 +202,11 @@ The normal runtime composer binds planner `eventId` to the actual selected chart
 (root and `/musical-variant-planner`) bakes manually chosen global cuts from
 `actions:[{id,authoredBeat}]`. Each cut uses the exact canonical beat time,
 including stops and tempo changes, with no grid snapping or shifts. It follows
-the musical planner's mode/heading sequence, cue/recovery reservations and
-spacing, omits unsafe cuts, and retains only complete directional excursions
-ending at12 before song end. Policy remains explicit; `maximumShiftMs` does
+the musical planner's mode sequence, cue/recovery reservations and spacing.
+For the approved manual review, `ninety` uses12→11→12 (left then right), retaining
+complete two-cut pairs only. Existing detected direction sequences remain
+unchanged. Unsafe cuts and incomplete directional tails are omitted; every
+retained directional excursion ends at12 before song end. Policy remains explicit; `maximumShiftMs` does
 not move a manual cut. Returned transitions use `sourceCandidateKind:"authored"`
 and ID `${variant}:authored:${sourceCandidateId}`. Only annotation v3 accepts
 this kind; v1/v2 still accept section/drop only. Manual choices must never be
