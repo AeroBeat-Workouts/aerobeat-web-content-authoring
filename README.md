@@ -196,6 +196,40 @@ On `/musical-variant-annotations`, `validateMusicalKneePlan(value,durationMs)` v
 
 The normal runtime composer binds planner `eventId` to the actual selected chart/package and uses a distinct knee plan/score identity. These timed actions never reinterpret legacy leg-knee beats or invent `authoredBeat`. Seated and one-handed modifiers consume the same calibrated upper-reach contract. Runtime integration, real music review and device tuning remain separate; synthetic transport tests are not physical acceptance.
 
+### Authored stance actions (annotation v3)
+
+`bakeAuthoredStanceActions` is exported from the root and the existing
+`/musical-variant-planner` subpath. Supply
+`{timing,durationMs,actions,mixedPlan,occupiedIntervalsMs,transitionPlans?,kneePlans?}`.
+Each explicit candidate is `{id,authoredBeat,targetStance}` with target
+`left-front` or `right-front`. Canonical timing maps its beat to `startTimeMs`;
+`endTimeMs` is exactly 1000 ms later. Returned actions add those times and
+`actionType:"stance_switch"`. This is manual authorship, not musical detection.
+No beat snapping, evidence invention, chart thinning or mutation occurs.
+
+`mixedPlan` is existing Mixed planner output. `transitionPlans` contains
+`{plan,recoveryMs}` entries for every participating global plan, including the
+same Mixed plan whenever it has transitions. Recovery must be explicit because
+existing planner output does not contain it. Every closed cue-to-recovery
+window is reserved. Supply complete ordinary activity windows across all bound
+charts/difficulties in `occupiedIntervalsMs`, and optional canonical `kneePlans`.
+Unsafe candidates are omitted; malformed shapes and missing Mixed recovery
+reservations throw. Candidates are considered in beat/ID order. A full action
+must remain in Boxing and may not touch ordinary activity, another accepted
+stance, any global transition window or any knee preparation-through-recovery.
+
+`musicalVariantAnnotationsV3Schema` describes the new closed sidecar with exact
+`schemaVersion:3,plannerVersion:"3.0.0"`. It extends v1 with required
+`stanceActions` and optional `kneePlans` (strict v2 profiles when present).
+The existing annotation/binding validators accept all three explicit versions;
+v1/v2 schemas remain unchanged. The validator checks whole-span safety against
+all declared plans, activities and knee phases, but cannot recompute canonical
+beat mapping without timing. Container metadata stays version2, strict song
+packages stay v6, and existing memory/IndexedDB/export transport carries the
+sidecar unchanged. Runtime stance execution and physical acceptance are separate.
+
+Focused check: `node scripts/validate-authored-stance.js` (in `test:unit`).
+
 ## Validation
 
 ```bash

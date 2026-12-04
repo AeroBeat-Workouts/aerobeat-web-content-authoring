@@ -87,6 +87,23 @@ export const musicalVariantAnnotationsV2Schema = {
   }
 };
 
+/** Explicit authored stance extension; v1 and v2 remain closed and unchanged. */
+export const musicalVariantAnnotationsV3Schema = {
+  ...structuredClone(musicalVariantAnnotationsSchema),
+  required: [...musicalVariantAnnotationsSchema.required, "stanceActions"],
+  properties: {
+    ...structuredClone(musicalVariantAnnotationsSchema.properties),
+    schemaVersion: { const: 3 }, plannerVersion: { const: "3.0.0" },
+    kneePlans: structuredClone(musicalVariantAnnotationsV2Schema.properties.kneePlans),
+    stanceActions: { type: "array", maxItems: 4_096, items: {
+      type: "object", additionalProperties: false,
+      required: ["id", "actionType", "targetStance", "authoredBeat", "startTimeMs", "endTimeMs"],
+      properties: { id: identity, actionType: { const: "stance_switch" }, targetStance: { enum: ["left-front", "right-front"] },
+        authoredBeat: { type: "number", minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, startTimeMs: milliseconds, endTimeMs: milliseconds }
+    } }
+  }
+};
+
 /**
  * Validate standalone sidecar data, never existing song-package fields.
  * Does not recompute canonical beat mapping, acoustic shift, or chart reservations:
@@ -98,12 +115,14 @@ export const musicalVariantAnnotationsV2Schema = {
  */
 export function validateMusicalVariantAnnotations(value) {
   const versionDescriptor = value && typeof value === "object" ? Object.getOwnPropertyDescriptor(value, "schemaVersion") : undefined;
-  const v2 = versionDescriptor && "value" in versionDescriptor && versionDescriptor.value === 2;
+  const version = versionDescriptor && "value" in versionDescriptor ? versionDescriptor.value : undefined;
+  const v2 = version === 2, v3 = version === 3;
+  const hasKnees = v2 || (v3 && Object.hasOwn(/** @type {object} */ (value), "kneePlans"));
   const keys = ["schema", "schemaVersion", "plannerVersion", "durationMs", "policy", "lateJudgementMs", "activityIntervalsMs", "chartBindings", "plans"];
-  const root = object(value, v2 ? [...keys, "kneePlans"] : keys);
-  if (root.schema !== "aerobeat.musical-variants" || root.schemaVersion !== (v2 ? 2 : 1) || root.plannerVersion !== (v2 ? "2.0.0" : "1.0.0")) throw new TypeError("Unsupported musical variant annotation version");
+  const root = object(value, [...keys, ...(hasKnees ? ["kneePlans"] : []), ...(v3 ? ["stanceActions"] : [])]);
+  if (root.schema !== "aerobeat.musical-variants" || root.schemaVersion !== (v3 ? 3 : v2 ? 2 : 1) || root.plannerVersion !== (v3 ? "3.0.0" : v2 ? "2.0.0" : "1.0.0")) throw new TypeError("Unsupported musical variant annotation version");
   const duration = number(root.durationMs);
-  if (v2) {
+  if (hasKnees) {
     let previousProfile = "";
     for (const plan of kneeArray(root.kneePlans, 3, 1)) {
       validateMusicalKneePlan(plan, duration);
@@ -163,6 +182,38 @@ export function validateMusicalVariantAnnotations(value) {
       if (activities.some(({ start, end }) => start <= time + recovery && end >= cue)) throw new RangeError("Transition overlaps scheduled activity");
       state(cut.state, variant, index + 1);
       previousCut = time; previousRecovery = time + recovery; previousBeat = beat;
+    }
+  }
+  if (v3) {
+    const plans = /** @type {Record<string, unknown>[]} */ (root.plans);
+    const mixed = plans.find((plan) => plan.variant === "mixed");
+    const actions = kneeArray(root.stanceActions, 4_096);
+    if (!mixed && actions.length) throw new TypeError("Stance actions require a Mixed plan");
+    const blocked = activities.map(({ start, end }) => ({ start, end }));
+    for (const plan of plans) for (const cut of /** @type {Record<string, unknown>[]} */ (plan.transitions)) {
+      blocked.push({ start: /** @type {number} */ (cut.cueTimeMs), end: /** @type {number} */ (cut.cutTimeMs) + recovery });
+    }
+    if (hasKnees) for (const knee of /** @type {{reservations: {startMs: number,endMs: number}[]}[]} */ (root.kneePlans)) {
+      for (const span of knee.reservations) blocked.push({ start: span.startMs, end: span.endMs });
+    }
+    let previousEnd = -Infinity;
+    const stanceIds = new Set();
+    for (const action of actions) {
+      const cue = object(action, ["id", "actionType", "targetStance", "authoredBeat", "startTimeMs", "endTimeMs"]);
+      const id = text(cue.id);
+      if (stanceIds.has(id) || ids.has(id) || cue.actionType !== "stance_switch" || !["left-front", "right-front"].includes(/** @type {string} */ (cue.targetStance))) throw new TypeError("Invalid stance identity/action");
+      stanceIds.add(id);
+      number(cue.authoredBeat, Number.MAX_SAFE_INTEGER);
+      const start = number(cue.startTimeMs, duration), end = number(cue.endTimeMs, duration);
+      if (end !== start + 1000 || start <= previousEnd) throw new RangeError("Invalid stance span/order");
+      let mode = "flow";
+      for (const cut of /** @type {{cutTimeMs:number,state:{mode:string}}[]} */ (mixed?.transitions ?? [])) {
+        if (cut.cutTimeMs <= start) mode = cut.state.mode;
+        else if (cut.cutTimeMs <= end) throw new RangeError("Stance crosses Mixed mode cut");
+      }
+      if (mode !== "boxing") throw new RangeError("Whole stance span must be Boxing");
+      if (blocked.some((span) => span.start <= end && span.end >= start)) throw new RangeError("Stance overlaps scheduled activity");
+      previousEnd = end;
     }
   }
   return value;

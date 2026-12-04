@@ -1,5 +1,6 @@
 // @ts-check
 import { createAuthoredBeatToTimelineMs, maximumAuthoredTimelineMs } from "@aerobeat/web-contracts/authored-timing";
+import { validateMusicalVariantAnnotations, validateMusicalKneePlan } from "./musical-variant-annotations.js";
 
 /** @typedef {'mixed' | 'ninety' | 'full-circle'} MusicalVariant */
 /** @typedef {{cueLeadMs: number, recoveryMs: number, maximumShiftMs: number, minimumSpacingMs: number, beatStep: number}} MusicalVariantPolicy */
@@ -106,6 +107,127 @@ export function bakeMusicalVariantPlan(input) {
   // per full rotation. Never manufacture a return cue for an unfinished tail.
   if (variant !== "mixed") transitions.length -= transitions.length % (variant === "ninety" ? 4 : 12);
   return { variant, initialState: stateAt(variant, 0), transitions };
+}
+
+/** @typedef {{id:string, authoredBeat:number, targetStance:'left-front'|'right-front'}} AuthoredStanceCandidate */
+/** @typedef {{variant:string, initialState:unknown, transitions:MusicalTransition[]}} StanceTransitionPlan */
+/**
+ * Bake explicitly authored one-way 1000ms stance actions, never acoustic evidence.
+ * Supply every global plan with its explicit recoveryMs, including mixedPlan
+ * when it has cuts. Closed spans that touch any reservation are omitted.
+ * Invalid input shapes throw before any candidates are selected.
+ * @param {{timing:unknown,durationMs:number,actions:readonly AuthoredStanceCandidate[],mixedPlan:StanceTransitionPlan,occupiedIntervalsMs:readonly OccupiedInterval[],transitionPlans?:readonly {plan:StanceTransitionPlan,recoveryMs:number}[],kneePlans?:readonly unknown[]}} input
+ * @returns {(AuthoredStanceCandidate & {actionType:'stance_switch',startTimeMs:number,endTimeMs:number})[]}
+ */
+export function bakeAuthoredStanceActions(input) {
+  const root = stanceObject(input, ["timing", "durationMs", "actions", "mixedPlan", "occupiedIntervalsMs"], ["transitionPlans", "kneePlans"]);
+  const { timing, durationMs, actions, mixedPlan, occupiedIntervalsMs, transitionPlans = [], kneePlans } = input;
+  if (!finiteNonnegative(durationMs) || durationMs > maximumAuthoredTimelineMs) throw new RangeError("Invalid stance duration");
+  const mapBeat = createAuthoredBeatToTimelineMs(timing);
+  stanceArray(actions, maximumCandidates);
+  const ids = new Set();
+  for (const action of actions) {
+    stanceObject(action, ["id", "authoredBeat", "targetStance"]);
+    if (typeof action.id !== "string" || !action.id.length || action.id.length > 256 || ids.has(action.id) ||
+        !finiteNonnegative(action.authoredBeat) || action.authoredBeat > Number.MAX_SAFE_INTEGER ||
+        !["left-front", "right-front"].includes(action.targetStance)) throw new TypeError("Invalid authored stance candidate");
+    ids.add(action.id);
+  }
+  /** @type {OccupiedInterval[]} */
+  const reservations = [];
+  stanceArray(occupiedIntervalsMs, maximumReservations);
+  for (const span of occupiedIntervalsMs) {
+    stanceObject(span, ["startMs", "endMs"]);
+    if (!finiteNonnegative(span.startMs) || !finiteNonnegative(span.endMs) || span.endMs < span.startMs || span.endMs > maximumAuthoredTimelineMs) throw new RangeError("Invalid stance reservation");
+    reservations.push({ ...span });
+  }
+  /** @param {StanceTransitionPlan} plan @param {number} recoveryMs */
+  const validatePlan = (plan, recoveryMs) => {
+    if (!finiteNonnegative(recoveryMs)) throw new RangeError("Explicit finite transition recovery required");
+    stanceObject(plan, ["variant", "initialState", "transitions"]);
+    stanceArray(plan.transitions, maximumCandidates);
+    for (const cut of plan.transitions) stanceObject(cut, ["id", "sourceCandidateId", "sourceCandidateKind", "cueTimeMs", "cutTimeMs", "authoredBeat", "state"]);
+    const first = plan.transitions[0];
+    const cueLeadMs = first ? first.cutTimeMs - first.cueTimeMs : 0;
+    validateMusicalVariantAnnotations({ schema: "aerobeat.musical-variants", schemaVersion: 1, plannerVersion: "1.0.0", durationMs,
+      policy: { cueLeadMs, recoveryMs, maximumShiftMs: 0, minimumSpacingMs: 0, beatStep: 1 }, lateJudgementMs: 0,
+      activityIntervalsMs: [], chartBindings: [{ packageId: "stance-validation", packageHash: `sha256:${"0".repeat(64)}`, chartIds: ["stance-validation"] }], plans: [plan] });
+  };
+  validatePlan(mixedPlan, 0);
+  if (mixedPlan.variant !== "mixed") throw new TypeError("Mixed plan required for stance actions");
+  stanceArray(transitionPlans, 3);
+  const planVariants = new Set();
+  let mixedReserved = mixedPlan.transitions.length === 0;
+  for (const entry of transitionPlans) {
+    stanceObject(entry, ["plan", "recoveryMs"]);
+    validatePlan(entry.plan, entry.recoveryMs);
+    if (planVariants.has(entry.plan.variant)) throw new TypeError("Duplicate transition plan");
+    planVariants.add(entry.plan.variant);
+    if (entry.plan.variant === "mixed") {
+      // Structural equality of validated plain data, independent of key order.
+      if (entry.plan.transitions.length !== mixedPlan.transitions.length || entry.plan.transitions.some((cut, i) =>
+        Object.keys(cut).some((key) => key === "state" ? JSON.stringify(cut.state) !== JSON.stringify(mixedPlan.transitions[i].state) : Reflect.get(cut, key) !== Reflect.get(mixedPlan.transitions[i], key)))) throw new TypeError("Mixed reservation plan mismatch");
+      mixedReserved = true;
+    }
+    for (const cut of entry.plan.transitions) reservations.push({ startMs: cut.cueTimeMs, endMs: cut.cutTimeMs + entry.recoveryMs });
+  }
+  if (!mixedReserved) throw new TypeError("Mixed cuts require explicit recovery reservations");
+  if (Object.hasOwn(root, "kneePlans")) {
+    stanceArray(kneePlans, 3, 1);
+    let previousProfile = "";
+    for (const knee of /** @type {{hands:string[],reservations:OccupiedInterval[]}[]} */ (kneePlans)) {
+      validateMusicalKneePlan(knee, durationMs);
+      const profile = knee.hands.join("+");
+      if (profile <= previousProfile) throw new TypeError("Knee plans require unique ascending profiles");
+      previousProfile = profile;
+      reservations.push(...knee.reservations);
+    }
+  }
+  const transitionIds = new Set([...mixedPlan.transitions, ...transitionPlans.flatMap((entry) => entry.plan.transitions)].map((cut) => cut.id));
+  if (actions.some((action) => transitionIds.has(action.id))) throw new TypeError("Stance IDs must not reuse transition IDs");
+  reservations.sort((a, b) => a.startMs - b.startMs);
+  /** @type {OccupiedInterval[]} */
+  const merged = [];
+  for (const span of reservations) {
+    const previous = merged[merged.length - 1];
+    if (previous && span.startMs <= previous.endMs) previous.endMs = Math.max(previous.endMs, span.endMs);
+    else merged.push({ startMs: span.startMs, endMs: span.endMs });
+  }
+  /** @type {(AuthoredStanceCandidate & {actionType:'stance_switch',startTimeMs:number,endTimeMs:number})[]} */
+  const accepted = [];
+  for (const action of [...actions].sort((a, b) => a.authoredBeat - b.authoredBeat || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    let startTimeMs;
+    try { startTimeMs = mapBeat(action.authoredBeat); } catch (error) { if (error instanceof RangeError) continue; throw error; }
+    const endTimeMs = startTimeMs + 1000;
+    if (endTimeMs > durationMs || overlaps(merged, startTimeMs, endTimeMs) || accepted.some((span) => span.endTimeMs >= startTimeMs)) continue;
+    let mode = "flow", crossesCut = false;
+    for (const cut of mixedPlan.transitions) {
+      if (cut.cutTimeMs <= startTimeMs) mode = /** @type {{mode:string}} */ (cut.state).mode;
+      else if (cut.cutTimeMs <= endTimeMs) crossesCut = true;
+    }
+    if (mode !== "boxing" || crossesCut) continue;
+    accepted.push({ ...action, actionType: "stance_switch", startTimeMs, endTimeMs });
+  }
+  return accepted;
+}
+
+/** @param {unknown} value @param {string[]} required @param {string[]} [optional] */
+function stanceObject(value, required, optional = []) {
+  if (!record(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw new TypeError("Expected plain stance data");
+  if (Reflect.ownKeys(value).some((key) => typeof key !== "string" || ![...required, ...optional].includes(key))) throw new TypeError("Unexpected stance field");
+  for (const key of [...required, ...optional.filter((key) => Object.hasOwn(value, key))]) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) throw new TypeError("Expected stance data field");
+  }
+  return value;
+}
+/** @param {unknown} value @param {number} maximum @param {number} [minimum] */
+function stanceArray(value, maximum, minimum = 0) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || value.length < minimum || value.length > maximum || Reflect.ownKeys(value).length !== value.length + 1) throw new TypeError("Invalid stance array");
+  for (let i = 0; i < value.length; i++) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(i));
+    if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) throw new TypeError("Expected dense stance data array");
+  }
 }
 
 /** @typedef {'left' | 'right'} KneeHand */
