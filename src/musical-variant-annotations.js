@@ -69,7 +69,8 @@ export function validateMusicalVariantAnnotations(value) {
   if (beatStep === 0) throw new RangeError("beatStep must be positive");
   const activities = array(root.activityIntervalsMs, 65_536).map((entry) => {
     const interval = object(entry, ["startMs", "endMs"]);
-    const start = number(interval.startMs, duration), end = number(interval.endMs, duration);
+    // Reservations may extend beyond the conservative shared plan endpoint.
+    const start = number(interval.startMs), end = number(interval.endMs);
     if (end < start) throw new RangeError("Reversed activity interval");
     return { start, end };
   });

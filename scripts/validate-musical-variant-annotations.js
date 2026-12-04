@@ -68,7 +68,10 @@ for (const invalid of [NaN, Infinity, -1, maximumAuthoredTimelineMs + 1]) {
 }
 reject((v) => { v.policy.beatStep = 0; });
 reject((v) => { v.activityIntervalsMs[0].endMs = 89_000; });
-reject((v) => { v.activityIntervalsMs[0].endMs = 100_001; });
+const lateReservation = fixture();
+lateReservation.activityIntervalsMs = [{ startMs: 99_000, endMs: 101_000 }, { startMs: 110_000, endMs: maximumAuthoredTimelineMs }];
+assert.equal(validateMusicalVariantAnnotations(lateReservation), lateReservation);
+reject((v) => { v.activityIntervalsMs[0].endMs = maximumAuthoredTimelineMs + 1; });
 reject((v) => { v.activityIntervalsMs = [{ startMs: v.plans[0].transitions[0].cueTimeMs, endMs: v.plans[0].transitions[0].cueTimeMs }]; });
 for (const hash of ["a".repeat(64), `sha256:${"A".repeat(64)}`, "sha256:abc"]) reject((v) => { v.chartBindings[0].packageHash = hash; });
 reject((v) => { v.chartBindings = []; });

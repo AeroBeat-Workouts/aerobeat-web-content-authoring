@@ -144,7 +144,9 @@ IDs sort by code point, without duplicates. Select one or more plans in
 empty transition lists. Every object rejects unknown fields.
 
 Finite fractional milliseconds are supported within the canonical 24-hour
-timeline. The validator checks cue/recovery bounds, spacing, disjoint preparation,
+timeline. Activity reservations may extend beyond the conservative shared
+`durationMs` endpoint, up to 24 hours; emitted cuts and recovery may not.
+The validator checks cue/recovery bounds, spacing, disjoint preparation,
 scheduled activity conflicts, exact transition identities and the planner's
 initial/alternating/clock state sequences. Complete chart reservation safety,
 canonical beat-to-time mapping and candidate shift cannot be recomputed from

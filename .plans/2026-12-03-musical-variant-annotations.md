@@ -8,7 +8,7 @@ Implementation and local source validation complete; ready for parent integratio
 ## Contract decisions
 - API: musicalVariantAnnotationsSchema and validateMusicalVariantAnnotations(value); returns original value, throws TypeError/RangeError on invalid input.
 - Plans use mixed, ninety, full-circle order (subsets allowed). Bindings sort by packageId and chartIds sort by code point; all identities unique.
-- Finite fractional milliseconds are supported. Timeline bound matches canonical authored timing. Canonical beat/time mapping and complete chart reservations require the source inputs and remain the caller's responsibility.
+- Finite fractional milliseconds are supported. Timeline bound matches canonical authored timing. Per parent integration clarification, activity reservations may extend past the conservative shared durationMs endpoint, up to 24 hours; emitted cuts/recovery remain bounded by durationMs. A focused positive regression covers both crossing and wholly later reservations. Canonical beat/time mapping and complete chart reservations require the source inputs and remain the caller's responsibility.
 - Nonvisual source API: screenshots N/A; focused public API tests and npm run check are the required checks. Do not download missing real-map fixtures or change unrelated tests/dependencies.
 
 ## Tasks
