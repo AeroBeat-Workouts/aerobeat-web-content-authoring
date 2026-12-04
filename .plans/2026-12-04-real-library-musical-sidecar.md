@@ -1,5 +1,17 @@
 # Preserve musical sidecars through the real library
 
+## Current status — authoring child complete; parent paired QA PASS
+
+Parent reported paired QA PASS at 04:56 ET on unchanged authoring product addf683db9f8b05b0e89eb025d672ff97a5bdd4c. This is source/browser integration evidence, not guarded client Start or installed acceptance. Child aerobeat-web-assembly-vzbl.5.1 is approved for closure by actual actor ecbdbe7e-7eb0-471e-bfcd-ca35dafc4be8; parent .5 stays open for C19's guarded Start.
+
+Parent-supplied evidence (not rerun by this coder):
+- Jobs239/240/241: paired content checks, full normal unit suite, existing browser secure127/insecureTailscale all exit0. Resolver stubs replaced with actual service.importPackage → list/getCollection → loadPackage handle → actual resolver. Browser destroys/reopens real IndexedDB, asserts storage indexeddb, exact archive/sidecar/audio and zero console noise.
+- Job243: retained7eb package, real429500-byte archive, three profiles: import/store/select/export/load/reload PASS.
+- Job246: all six normal/VR hand-profile/scoring cases use real service collections and real29s audio; all77 reservations and19 normal notes retained, one hit/no duplicate, identical score identities. Analysis, geometry and gear remain synthetic.
+- Parent source review found no in-scope blocker. No new code, tests or reruns for this closure. Authoring fixture gaps recorded below remain unchanged; these separate paired-content passes do not erase them.
+
+Next executable check is C19's real guarded Start under parent .5. Do not treat this child closure as permission to close the parent feature or claim installed/physical acceptance.
+
 ## Approved scope and observed failure
 
 Coordinator pico/session-43415b9f-d800-4133-977e-393b093a76a8 approved this slice04:22 ET Dec4. C19 found that real authoring1af storage rejects musicalVariants and service load/export loses it, emitting metadata-v1. The assembly currently accepts source ZIPs, not exported binary packages. Previous direct binary-loader tests used a resolver stub and did not cover this real store.
@@ -41,7 +53,7 @@ Diagnosis: copyRecord accepts six exact stored-row shapes, none allowing musical
 - Full `npm run test:unit` remains RED at the pre-existing missing `/tmp/aerobeat-54510-f5c04797fe0831741adec66ce5386971153919d4.zip`; all preceding checks pass. Later local reimport/lean/duration/footprint checks were run separately and pass. `npm run test:real` remains RED at missing9a0c after passing4858/3D44B. The full generated-audio/browser producer suite was not run for this storage-only slice. No fixture downloaded or committed; no gaps hidden.
 - Local acceptance tracker owner ecbdbe7e-7eb0-471e-bfcd-ca35dafc4be8, build real-store-2026-12-04-v1, keys `binary-v1-v2-import`, `bound-sidecar-store-and-reject`, `chromium-indexeddb-reload`: 3/3 required local rows verified; source-only and browser-local evidence, not installed acceptance. Parent's six installed rows are unchanged. Screenshots N/A for nonvisual storage.
 - API: `service.importPackage(Uint8Array, {signal}?)` → `{collection,packages,defaultPackage}` with actual existing persistence handles. `service.loadPackage(handle)` adds only present `musicalVariants`; `service.exportPackage(handle)` preserves metadata1/2. No changes in paired content, assembly, current0.1.3, UI or source chart conversion. Optional sidecar storage uses DB8 unchanged. No source ZIP cache or provenance fabricated.
-- Next executable check belongs to parent: use this authoring branch with paired content worktree, import the retained package, select returned `collection.collectionId`, resolve its actual `packageKey` through this service, export/load with content runtime and compose normal/VR knee profiles. C19 retains guarded Start/client QA. Leave .5.1 and parent .5 open until that paired check; exact pushed head is recorded in the Bead and completion report.
+- Parent completed the paired check above: actual retained-byte import, returned collection selection, actual packageKey resolver, export/runtime load and normal/VR knee composition PASS. Child .5.1 may close; parent .5 stays open for C19 guarded Start/client QA. Product head remains addf683db9f8b05b0e89eb025d672ff97a5bdd4c; this closure changes documentation only.
 
 ## Handoff
 
