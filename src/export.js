@@ -1,6 +1,7 @@
 // @ts-check
 
 import { canonicalJson, isPlainRecord, prefixedSha256, sha256Hex } from "./canonical.js";
+import { validateMusicalVariantPackageBinding } from "./musical-variant-annotations.js";
 
 const magic = new TextEncoder().encode("AEROPKG1");
 const maximumMetadataBytes = 16 * 1024 * 1024;
@@ -11,10 +12,11 @@ const maximumAssets = 2048;
 /**
  * Deterministically export one validated record.
  *
- * @param {{package: Record<string, unknown>, packageHash: string, assets: readonly {path: string, bytes: Uint8Array}[]}} record
+ * @param {{package: Record<string, unknown>, packageHash: string, assets: readonly {path: string, bytes: Uint8Array}[], musicalVariants?: unknown}} record
  */
 export async function exportAuthoredPackage(record) {
-  if (!hasExactKeys(record,["package","packageHash","assets"])) throw exportError("export_record_invalid", "Authored package record is invalid");
+  const selected = isPlainRecord(record) && Object.hasOwn(record, "musicalVariants");
+  if (!hasExactKeys(record,selected ? ["package","packageHash","assets","musicalVariants"] : ["package","packageHash","assets"])) throw exportError("export_record_invalid", "Authored package record is invalid");
   const packageValue=dataValue(record,"package");const packageHash=dataValue(record,"packageHash");const assetValues=denseArray(dataValue(record,"assets"),maximumAssets,"export_assets_exceeded");
   if(!isPlainRecord(packageValue)||!validHash(packageHash))throw exportError("export_record_invalid","Authored package record is invalid");
   let canonicalPackage;try{canonicalPackage=canonicalJson(packageValue);}catch(cause){throw exportError("export_record_invalid",diagnostic("Authored package must contain plain canonical data",cause));}
@@ -37,7 +39,8 @@ export async function exportAuthoredPackage(record) {
     if (!Number.isSafeInteger(offset + asset.bytes.byteLength) || offset + asset.bytes.byteLength > maximumTotalAssetBytes) throw exportError("export_size_exceeded", "Authored package assets exceed the total byte limit");
     table.push({ path: asset.path, offset, byteLength: asset.bytes.byteLength, sha256: await sha256Hex(asset.bytes) }); offset += asset.bytes.byteLength;
   }
-  const metadata = new TextEncoder().encode(canonicalJson({ schema: "aerobeat/authored_package_export", version: 1, packageHash, package: packageValue, assets: table }));
+  const musicalVariants = selected ? validateMusicalVariantPackageBinding(dataValue(record, "musicalVariants"), packageValue, packageHash) : undefined;
+  const metadata = new TextEncoder().encode(canonicalJson({ schema: "aerobeat/authored_package_export", version: selected ? 2 : 1, packageHash, package: packageValue, assets: table, ...(selected ? { musicalVariants } : {}) }));
   if (metadata.byteLength <= 0 || metadata.byteLength > maximumMetadataBytes) throw exportError("export_metadata_too_large", "Authored package metadata exceeds the byte limit");
   const total = magic.byteLength + 4 + metadata.byteLength + offset;
   if (!Number.isSafeInteger(total) || total > maximumMetadataBytes + maximumTotalAssetBytes + 12) throw exportError("export_size_exceeded", "Authored package export exceeds the byte limit");
@@ -60,8 +63,12 @@ export async function inspectAuthoredPackageExport(bytes) {
   if (length <= 0 || length > maximumMetadataBytes || 12 + length > bytes.byteLength) throw exportError("export_metadata_invalid", "Authored package export metadata length is invalid");
   let metadata;
   try { metadata = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.slice(12, 12 + length))); } catch (cause) { throw exportError("export_metadata_invalid", diagnostic("Authored package export metadata is invalid", cause)); }
-  if (!hasExactKeys(metadata, ["schema", "version", "packageHash", "package", "assets"]) || metadata.schema !== "aerobeat/authored_package_export" || metadata.version !== 1 || !validHash(metadata.packageHash) || !isPlainRecord(metadata.package) || !Array.isArray(metadata.assets) || metadata.assets.length > maximumAssets) throw exportError("export_metadata_invalid", "Authored package export metadata shape is invalid");
+  const supportedShape = metadata?.version === 1
+    ? hasExactKeys(metadata, ["schema", "version", "packageHash", "package", "assets"])
+    : metadata?.version === 2 && hasExactKeys(metadata, ["schema", "version", "packageHash", "package", "assets", "musicalVariants"]);
+  if (!supportedShape || metadata.schema !== "aerobeat/authored_package_export" || !validHash(metadata.packageHash) || !isPlainRecord(metadata.package) || !Array.isArray(metadata.assets) || metadata.assets.length > maximumAssets) throw exportError("export_metadata_invalid", "Authored package export metadata shape is invalid");
   if (await prefixedSha256(canonicalJson(metadata.package)) !== metadata.packageHash) throw exportError("export_package_hash_mismatch", "Authored package export package hash is invalid");
+  if (metadata.version === 2) validateMusicalVariantPackageBinding(metadata.musicalVariants, metadata.package, metadata.packageHash);
   const dataStart = 12 + length; const dataLength = bytes.byteLength - dataStart; let expectedOffset = 0; const seen = new Set(); const summaries = [];
   for (const value of metadata.assets) {
     if (!hasExactKeys(value, ["path", "offset", "byteLength", "sha256"]) || typeof value.path !== "string" || !Number.isSafeInteger(value.offset) || !Number.isSafeInteger(value.byteLength) || value.offset !== expectedOffset || value.byteLength < 0 || value.byteLength > maximumAssetBytes || typeof value.sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(value.sha256)) throw exportError("export_asset_table_invalid", "Authored package asset table is invalid");

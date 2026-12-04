@@ -20,6 +20,7 @@ import { sha256Hex } from "@aerobeat/web-hash";
 import { prefixedSha256 } from "./canonical.js";
 import { validateAuthoredPackage } from "./validator.js";
 import { exportAuthoredPackage } from "./export.js";
+import { validateMusicalVariantAnnotations, validateMusicalVariantPackageBinding } from "./musical-variant-annotations.js";
 
 export const generatedAudioManifestSchema = "aerobeat/generated-audio-manifest";
 export const generatedAudioManifestEntry = "aerobeat-generation.json";
@@ -169,7 +170,7 @@ export async function assembleGeneratedPackage({ chartsZip, audio, decode, encod
 }
 
 /**
- * @typedef {Readonly<{schema: string, version: number, songFilename: string, audioManifest: unknown, packages: ReadonlyArray<{difficulty: string, packageId: string, packageHash: string, package: Record<string, unknown>}>}>} ConvertedBundle
+ * @typedef {Readonly<{schema: string, version: number, songFilename: string, audioManifest: unknown, musicalVariants?: unknown, packages: ReadonlyArray<{difficulty: string, packageId: string, packageHash: string, package: Record<string, unknown>}>}>} ConvertedBundle
  */
 
 /**
@@ -206,8 +207,28 @@ export async function exportConvertedPackages({ bundle, song }) {
   if (typeof name !== "string" || !name || name.includes("/") || name.includes("\\")) {
     throw new GeneratedAssemblyError("invalid_request", "bundle songFilename is invalid");
   }
+  const selected = Object.hasOwn(bundle, "musicalVariants");
+  /** @type {{chartBindings: Array<{packageId: string, packageHash: string}>} | undefined} */
+  let musicalVariants;
+  if (selected) {
+    const descriptor = Object.getOwnPropertyDescriptor(bundle, "musicalVariants");
+    if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) throw new GeneratedAssemblyError("invalid_request", "musicalVariants must be an own data field");
+    const annotations = validateMusicalVariantAnnotations(descriptor.value);
+    const packageIds = new Set();
+    for (const entry of bundle.packages) {
+      const original = await validateAuthoredPackage(entry.package);
+      if (!original.valid || original.packageHash !== entry.packageHash || entry.packageId !== entry.package.packageId || packageIds.has(entry.packageId)) {
+        throw new GeneratedAssemblyError("invalid_request", "original converted package identity/hash is invalid");
+      }
+      packageIds.add(entry.packageId);
+      validateMusicalVariantPackageBinding(annotations, entry.package, original.packageHash);
+    }
+    if (annotations.chartBindings.length !== packageIds.size) throw new GeneratedAssemblyError("invalid_request", "musicalVariants must bind exactly the bundle packages");
+    // Copy only after validating every original binding; never repair stale input.
+    musicalVariants = JSON.parse(JSON.stringify(annotations));
+  }
   const contentHash = await prefixedSha256(song);
-  const out = [];
+  const prepared = [];
   for (const entry of bundle.packages) {
     const pkg = /** @type {Record<string, unknown>} */ (JSON.parse(JSON.stringify(entry.package)));
     const songRecord = /** @type {Record<string, unknown>} */ (pkg.song);
@@ -216,8 +237,16 @@ export async function exportConvertedPackages({ bundle, song }) {
     if (!validation.valid || !validation.packageHash) {
       throw new GeneratedAssemblyError("invalid_request", `converted ${entry.difficulty} failed validation: ${validation.issues.map((i) => i.code).join(", ")}`);
     }
-    const exported = await exportAuthoredPackage({ package: pkg, packageHash: validation.packageHash, assets: [{ path: name, bytes: song }] });
-    out.push({ difficulty: entry.difficulty, fileName: exported.fileName, bytes: exported.bytes, packageHash: validation.packageHash });
+    prepared.push({ difficulty: entry.difficulty, package: pkg, packageHash: validation.packageHash });
+  }
+  if (musicalVariants) {
+    const hashes = new Map(prepared.map((entry) => [entry.package.packageId, entry.packageHash]));
+    for (const binding of musicalVariants.chartBindings) binding.packageHash = /** @type {string} */ (hashes.get(binding.packageId));
+  }
+  const out = [];
+  for (const entry of prepared) {
+    const exported = await exportAuthoredPackage({ package: entry.package, packageHash: entry.packageHash, assets: [{ path: name, bytes: song }], ...(selected ? { musicalVariants } : {}) });
+    out.push({ difficulty: entry.difficulty, fileName: exported.fileName, bytes: exported.bytes, packageHash: entry.packageHash });
   }
   return out;
 }

@@ -6,7 +6,9 @@ Approved by Coordinator43415 at00:07 ET on2026-12-04. Owner71ffe928; Bead aerobe
 
 Emit exact metadata version2 with named musicalVariants only when explicitly selected. Keep the existing AEROPKG1 binary layout. Version1 retains its strict five keys and byte-identical unselected output. Strict v6 packages/charts, asset checks and all planner rules stay intact. No catchall, duplicated schema, new cache, UI or deployment.
 
-Next check: exportConvertedPackages carries the validated sidecar into actual export bytes; the paired content runtime admits it and exposes immutable plans. Test selected and plain records, malformed/extra keys, stale package/chart bindings and caller immutability. Run authoring checks/unit/security and the affected existing browser runner where practical; report the known missing54510 real fixture honestly instead of weakening it.
+Verified: focused actual export suite, check/types and security PASS; independent v1 byte oracle, strict v2 validation, exact two-difficulty original/final hash bindings and caller immutability PASS. Parent actual public exportConvertedPackages -> AEROPKG1 v2 -> content binary persistence-export loader/getMusicalVariants PASS, including reload/plain clear. Existing content Chromium runner PASS for secure localhost and genuine insecure HTTP with real exported bytes fetched over HTTP; no page/console/HTTP errors. Source/SDK proof only, not installed gameplay.
+
+Full authoring unit run stops at missing local54510 fixture; all four later scripts separately PASS. Real-map run passes4858/3D44B then lacks9a0c fixture. No gates weakened. Next: paired commit/push/handoff to4672642 for next release after0.1.3. Separate knee phase work under vzbl.4 is excluded from this transport source commit.
 
 ## Owned source work
 

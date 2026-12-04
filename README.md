@@ -166,6 +166,14 @@ IndexedDB database `aerobeat-web-content-authoring` is schema version 8 with `pa
 
 Exports use deterministic `AEROPKG1` framing: magic, bounded canonical metadata length, canonical package/asset table JSON, then normalized unique assets in code-point lexicographic path order. Inspection requires contiguous bounded offsets, exact total length, verified package/asset SHA-256 hashes, and no trailing bytes. Export contains no creation timestamp. IndexedDB deletion and stale-job cleanup use single read/write transactions with write-token protection; quota errors fail with `quota_exceeded`.
 
+### Musical plan transport
+
+`exportAuthoredPackage({package, packageHash, assets, musicalVariants})` explicitly selects exact metadata version2, adding only the validated `musicalVariants` field. Omitting it preserves the byte-identical version1 export. Binary framing and strict song-package v6 schemas do not change. Inspection accepts only those two closed metadata shapes.
+
+The public `@aerobeat/web-content-authoring/musical-variant-annotations` subpath exports `validateMusicalVariantPackageBinding(value, packageRecord, packageHash)`. It returns the same annotations after structural validation and matching the actual package ID, prefixed SHA-256 and exact sorted chart-ID set. A shared multi-difficulty sidecar may bind other packages too.
+
+`exportConvertedPackages` carries an optional bundle `musicalVariants` through real rendered-audio attachment. It first validates every original package/hash and binding, then clones and rebinds only package hashes to all final audio-attached packages. Every difficulty receives the same final sidecar. Charts, plans, timing, policy and caller data are unchanged. Pair this producer with the content reader that supports metadata version2 and `getMusicalVariants()`; this transport alone does not enable gameplay switching.
+
 ## Validation
 
 ```bash

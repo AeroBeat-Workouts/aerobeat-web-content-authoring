@@ -117,6 +117,37 @@ export function validateMusicalVariantAnnotations(value) {
   return value;
 }
 
+/**
+ * Validate the closed sidecar and its exact binding to one actual v6 package.
+ * Other bindings may describe the other difficulties in the same export bundle.
+ * @template T
+ * @param {T} value
+ * @param {unknown} packageRecord
+ * @param {unknown} packageHash
+ * @returns {T} The same sidecar, without mutation.
+ */
+export function validateMusicalVariantPackageBinding(value, packageRecord, packageHash) {
+  validateMusicalVariantAnnotations(value);
+  const packageId = text(packageData(packageRecord, "packageId"));
+  if (typeof packageHash !== "string" || !/^sha256:[0-9a-f]{64}$/.test(packageHash)) throw new TypeError("Invalid package hash");
+  const chartIds = array(packageData(packageRecord, "charts"), 4_096, 1).map((chart) => text(packageData(chart, "chartId"))).sort();
+  if (new Set(chartIds).size !== chartIds.length) throw new TypeError("Duplicate package chart IDs");
+  const root = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (value));
+  const binding = array(root.chartBindings, 4_096, 1).map((entry) => object(entry, ["packageId", "packageHash", "chartIds"])).find((entry) => entry.packageId === packageId);
+  if (!binding || binding.packageHash !== packageHash) throw new TypeError("Musical variant package binding mismatch");
+  const boundIds = array(binding.chartIds, 4_096, 1);
+  if (boundIds.length !== chartIds.length || chartIds.some((id, index) => id !== boundIds[index])) throw new TypeError("Musical variant chart binding mismatch");
+  return value;
+}
+
+/** @param {unknown} value @param {string} key @returns {unknown} */
+function packageData(value, key) {
+  if (typeof value !== "object" || value === null || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw new TypeError("Expected plain package data");
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) throw new TypeError("Expected own package data field");
+  return descriptor.value;
+}
+
 /** @param {unknown} value @param {string[]} keys @returns {Record<string, unknown>} */
 function object(value, keys) {
   if (typeof value !== "object" || value === null || Array.isArray(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw new TypeError("Expected plain annotation object");
