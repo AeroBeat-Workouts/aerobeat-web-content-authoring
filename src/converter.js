@@ -562,7 +562,11 @@ function obstacleType(cells) { let left = 0; let right = 0; for (const cell of c
 
 /** @param {DataRecord} candidate @param {{left:number,right:number}} wristSubcell @param {{left:number,right:number}} wristBeat @param {Difficulty} difficulty @param {string} recipeIdValue @param {{guardRelocationRadius:number,reachAllowanceSubcells:number,guardSpacing:number,profileApplied:boolean}} converterSettings */
 async function emitGuard(candidate, wristSubcell, wristBeat, difficulty, recipeIdValue, converterSettings) {
-  const notes = /** @type {DataRecord[]} */ (candidate.notes); const left = guardNoteFor(notes, "left"); const right = guardNoteFor(notes, "right"); const sourcePair = [topLeftCell(Number(left.cell)), topLeftCell(Number(right.cell))]; const start = Number(candidate.start); const pair = chooseGuardPair(sourcePair, converterSettings);
+  const notes = /** @type {DataRecord[]} */ (candidate.notes); const left = guardNoteFor(notes, "left"); const right = guardNoteFor(notes, "right"); const sourcePair = [topLeftCell(Number(left.cell)), topLeftCell(Number(right.cell))]; const start = Number(candidate.start);
+  // A singleton is a semantic two-hand guard cue, not two authored wrist anchors.
+  // Keep its original sourcePair as evidence; paired inputs retain their own anchors.
+  const anchorPair = notes.length === 1 ? [9, 10] : sourcePair;
+  const pair = chooseGuardPair(anchorPair, converterSettings);
   if (!pair.length) return { ok: false, trace: dropTrace(candidate, "guard_no_legal_pair") };
   const [leftCell, rightCell] = pair; const sourceEventIds = cloneData(candidate.sourceEventIds); const id = await eventId(recipeIdValue, String(candidate.stableId), "guard");
   const beat = { start, type: "guard", eventId: id, sourceEventIds, guardTarget: { leftCell, rightCell, sourcePair, spacing: converterSettings.guardSpacing }, checkpoint: { kind: "instantaneous", freshnessMs, timingWindowMs }, timingWindowMs, evidenceFreshnessMs: freshnessMs };

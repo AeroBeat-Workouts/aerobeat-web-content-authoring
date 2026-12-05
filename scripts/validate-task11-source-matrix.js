@@ -134,7 +134,7 @@ for (const format of ["v2", "v3", "v4"]) {
         }
         const types = new Set(chart.beats.map((beat) => beat.type));
         for (const type of ["straight_left", "straight_right", "hook_left", "hook_right", "uppercut_left", "uppercut_right"]) assert.equal(types.has(type), true, `${format} must cover ${type}`);
-        assert.equal(types.has("guard"), converterProfile.settings.guardRelocationRadius >= 2, `${format} guard coverage must respect the profile relocation radius`);
+        assert.equal(types.has("guard"), true, `${format} singleton guard uses paired canonical anchors under either unchanged profile`);
         // 2dh7 — the v2/v3/v4 source obstacles all normalize to a single-lane full-height
         // gameplay rect {x:0,y:0,w:1,h:3} (v2 `_width:2` remaps to canonical width 1),
         // gridMask [0,4,8] → weave_right with nine reachable safe cells, so the feasibility
@@ -243,11 +243,13 @@ async function assertGuardRadiusSubcellDifference() {
   // Compare the unchanged no-knee collider without double-counting the second chart.
   const guards=(result)=>result.charts.filter((chart)=>chart.mode==="boxing" && chart.prototype.rulesetId==="boxing_collider_v1").reduce((count,chart)=>count+(/** @type {Record<string,unknown>[]} */(chart.beats)).filter((beat)=>beat.type==="guard").length,0);
   assert.equal(guards(legacy),1,"no-profile conversion must preserve unrestricted legacy guard relocation");
-  assert.equal(guards(canonical),0,"radius 1 subcell must reject an adjacent 4x3-cell relocation because its center displacement is 2 subcells");
-  assert.equal(guards(reach),0,"radius 2 subcells must reject a row 1 to fixed bottom-row relocation of 4 subcells");
+  assert.equal(guards(canonical),1,"singleton middle-row semantic cue must supply canonical paired anchors under radius1");
+  assert.equal(guards(reach),1,"singleton semantic cue must also emit under the unchanged radius2 profile");
   const bottom=summaryFor(1);
-  assert.equal(guards(await convertDifficulty(bottom,{...base,converterProfile:canonicalConverterProfile})),0,"radius 1 subcell must reject a bottom-row source whose right guard hand moves 2 subcells");
-  assert.equal(guards(await convertDifficulty(bottom,{...base,converterProfile:prototypeReachConverterProfile})),1,"radius 2 subcells must accept a bottom-row source within 2 subcells of the fixed guard pair");
+  assert.equal(guards(await convertDifficulty(bottom,{...base,converterProfile:canonicalConverterProfile})),1,"singleton bottom-row cue must emit under radius1");
+  // Spacing2 moves each canonical inner anchor two subcells outward: retain the radius gate.
+  assert.equal(guards(await convertDifficulty(bottom,{...base,converterProfile:canonicalConverterProfile,converterSettings:{guardSpacing:2}})),0,"radius1 must reject two-subcell relocation from semantic anchors");
+  assert.equal(guards(await convertDifficulty(bottom,{...base,converterProfile:prototypeReachConverterProfile,converterSettings:{guardSpacing:2}})),1,"radius2 must accept exactly two-subcell relocation from semantic anchors");
 }
 
 async function assertMaterialProfileDifference() {

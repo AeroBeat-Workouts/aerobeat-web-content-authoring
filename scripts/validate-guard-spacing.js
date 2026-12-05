@@ -1,7 +1,7 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import { canonicalJson, convertDifficulty, deriveBeatSaberSpawnTiming, normalizeConverterProfile, sha256Hex, validateAuthoredPackage } from "../src/index.js";
+import { canonicalConverterProfile, canonicalJson, convertDifficulty, deriveBeatSaberSpawnTiming, normalizeConverterProfile, sha256Hex, validateAuthoredPackage } from "../src/index.js";
 
 const sourceHash = `sha256:${"0".repeat(64)}`;
 const options = { difficulty: /** @type {const} */ ("Hard"), songToken: "guard-spacing", songName: "Guard Spacing", bpm: 120, noteJumpMovementSpeed: 10, noteJumpStartBeatOffset: 1, spawnTiming: deriveBeatSaberSpawnTiming(120, 10, 1), sourceProvider: "synthetic", sourceId: "guard-spacing", sourceVersionHash: "0".repeat(40), sourceInfoFormat: /** @type {const} */ ("v2"), sourceInfoVersion: "2.1.0", sourceInfoHash: sourceHash, sourceDifficultyPath: "Hard.dat", sourceBeatmapFormat: /** @type {const} */ ("v3"), sourceBeatmapVersion: "3.3.0", sourceDifficultyHash: sourceHash, notePalette: null };
@@ -104,4 +104,55 @@ assert.equal((await validateAuthoredPackage(bothHands.package)).valid, true);
 const capped = await convertDifficulty(withLeadIn([{ start: 5, cell: 1, hand: "left", direction: 4 }], leadIn.length - 1), options);
 assert.equal(guardsOf(capped).length, 0, "guard share cap applies before enough prior events");
 assert.equal((/** @type {Record<string,unknown>[]} */ (capped.traces[0].events)).find((event) => event.action === "emit" && Number(event.start) === 5)?.guardRule, "guard_share_cap");
-console.log("Guard spacing 0/1/2 same-side converter oracle passed");
+// Regression: the canonical radius stays 1. A singleton cue supplies semantic paired
+// anchors, independently of its original row/column/hand/direction. Source evidence stays raw.
+assert.equal(canonicalConverterProfile.settings.guardRelocationRadius, 1);
+assert.equal(canonicalConverterProfile.contentHash, "30428615e19b695e31b2b7ce931f692d541bfb5daf73c46c5db77ee9c76b4895");
+for (const cell of [0, 1, 2, 3, 4, 5, 6, 7]) for (const hand of ["left", "right"]) for (const spacing of [0.25, 1]) {
+  const direction = hand === "left" ? 4 : 5;
+  const input = withLeadIn([{ start: 5, cell, hand, direction }]);
+  const original = structuredClone(input);
+  const result = await convertDifficulty(input, { ...options, converterProfile: canonicalConverterProfile, converterSettings: { guardSpacing: spacing } });
+  assert.deepEqual(input, original, "mapping must not rewrite source notes");
+  const sourceCell = (2 - Math.floor(cell / 4)) * 4 + cell % 4;
+  for (const chart of result.charts.filter((chart) => chart.mode === "boxing")) {
+    const beats = /** @type {Record<string, unknown>[]} */ (chart.beats);
+    const guards = beats.filter((beat) => beat.type === "guard");
+    assert.equal(guards.length, 1, `canonical singleton ${cell}/${hand}/${spacing} must emit in every Boxing variant`);
+    const target = /** @type {{leftCell:number,rightCell:number,sourcePair:number[]}} */ (guards[0].guardTarget);
+    assert.deepEqual([target.leftCell, target.rightCell], [9, 10]);
+    assert.deepEqual(target.sourcePair, [sourceCell, sourceCell], "semantic anchors must not masquerade as authored source positions");
+    assert.deepEqual(guards[0].sourceEventIds, ["note-008"]);
+    assert.ok(guards.length <= 0.12 * beats.length, "guard cap remains active");
+  }
+  assert.equal((await validateAuthoredPackage(result.package)).valid, true);
+  assert.equal(/** @type {{guardRelocationRadius:number}} */ (result.traces[0].optimizer).guardRelocationRadius, 1);
+  const trace = /** @type {Record<string, unknown>[]} */ (result.traces[0].events);
+  const emit = trace.find((event) => event.kind === "guard" && event.action === "emit");
+  assert.deepEqual(emit?.sourcePair, [sourceCell, sourceCell]);
+  assert.deepEqual(emit?.generatedPair, [9, 10]);
+}
+const canonicalOptions = { ...options, converterProfile: canonicalConverterProfile };
+const canonical = await convertDifficulty(summary, canonicalOptions);
+assert.equal(canonical.packageHash, (await convertDifficulty(summary, canonicalOptions)).packageHash, "canonical guard conversion stays deterministic");
+const wide = await convertDifficulty(summary, { ...canonicalOptions, converterSettings: { guardSpacing: 2 } });
+assert.equal(guardsOf(wide).length, 0, "radius1 must still reject moving each inner anchor two subcells to the outer pair");
+assert.ok((/** @type {Record<string, unknown>[]} */ (wide.traces[0].events)).some((event) => event.reason === "guard_no_legal_pair"));
+const canonicalCapped = await convertDifficulty(withLeadIn([{ start: 5, cell: 1, hand: "left", direction: 4 }], 7), canonicalOptions);
+assert.equal(guardsOf(canonicalCapped).length, 0, "canonical mapping cannot bypass the share cap");
+const tooSoon = await convertDifficulty(withLeadIn([{ start: 4.75, cell: 1, hand: "left", direction: 4 }]), canonicalOptions);
+assert.equal(guardsOf(tooSoon).length, 0, "webcam guard must still wait 250ms after the previous event");
+assert.ok((/** @type {Record<string, unknown>[]} */ (tooSoon.traces[0].events)).some((event) => event.reason === "event_min_gap"));
+const afterUppercut = structuredClone(withLeadIn([{ start: 5, cell: 1, hand: "left", direction: 4 }]));
+Object.assign(afterUppercut.colorNotes[7], { cell: 10 });
+const uppercutResult = await convertDifficulty(afterUppercut, canonicalOptions);
+assert.equal(guardsOf(uppercutResult).length, 0, "a guard immediately after an uppercut remains a punch");
+assert.ok((/** @type {Record<string, unknown>[]} */ (uppercutResult.traces[0].events)).some((event) => event.guardRule === "no_guard_after_uppercut"));
+const duplicateResult = await convertDifficulty(withLeadIn([{ start: 5, cell: 1, hand: "left", direction: 4 }, { start: 5, cell: 2, hand: "left", direction: 5 }]), canonicalOptions);
+assert.equal(guardsOf(duplicateResult).length, 1, "same-hand duplicate collapse must still emit at most one guard");
+assert.deepEqual(guardsOf(duplicateResult)[0].sourceEventIds, ["note-008", "note-009"]);
+assert.ok((/** @type {Record<string, unknown>[]} */ (duplicateResult.traces[0].events)).some((event) => event.reason === "same_hand_simultaneous_stable_tiebreak"));
+const canonicalPair = await convertDifficulty(withLeadIn([{ start: 5, cell: 1, hand: "left", direction: 4 }, { start: 5, cell: 2, hand: "right", direction: 5 }]), canonicalOptions);
+assert.equal(guardsOf(canonicalPair).length, 0, "genuine paired source notes remain one punch, not semantic singleton anchors");
+assert.equal(boxingBeats(canonicalPair).filter((beat) => beat.start === 5).length, 1);
+console.log("Guard spacing, canonical singleton anchors, source evidence, radius rejection, timing/caps and dedup passed");
