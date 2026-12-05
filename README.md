@@ -226,6 +226,77 @@ Real archives and audio are local test inputs and are never committed. `npm run 
 
 Optional converter profiles use exact `aerobeat/prototype_profile` v1 records in class `converter_regeneration`. The profile hash covers schema/version/profile ID/profile version/class plus bounded integer `guardRelocationRadius` and `reachAllowanceSubcells` settings. `guardRelocationRadius` is the maximum 8×6-subgrid Manhattan displacement permitted independently from each hand's source guard cell center to its generated guard cell center; the existing deterministic guard-pair tie-break remains unchanged. `reachAllowanceSubcells` is added to the fixed difficulty reach-subcells-per-beat rate, never multiplied. Both values are bounded 0..8. The main thread verifies the profile before dispatch, the Worker independently verifies the same source record, and regenerated packages bind it into source provenance, top conversion trace, every Boxing chart, every Boxing trace, package hash, and semantic identity. Flow traces never carry Boxing converter-profile fields; validation rejects profile fields that silently appear there. Before persistence the main thread recomputes the full semantic projection and independently compares every provenance location to the requested normalized profile. `aero.converter.canonical` and `aero.converter.prototype-reach` remain experimental; selecting one outside conversion never rewrites existing content, so applied truth requires package provenance carrying the selected profile hash. Omitting a profile is backward compatibility only: it bypasses the relocation-radius gate entirely and preserves the legacy unrestricted guard search rather than using a numeric sentinel.
 
+## Optional knees on normal browser imports
+
+`convertAllStandardAndPersist(source, { ...options, musicalKnees })` now accepts
+metadata for the **exact original audio** being imported. `musicalKnees` has only
+`audioContentHash` (prefixed SHA256), `sourceVersionHash` (exact BeatSaver version),
+`analysis` (existing bsgen v1/algorithm1.0.0 original unshifted analysis),
+`durations` (`prepareMs`, `holdMs`, `descentMs`, `recoveryMs`) and
+`lateJudgementMs`. Optional `sourceBinding` has only `difficulty`,
+`sourceInfoHash`, and `sourceDifficultyHash`; it limits annotation to that exact
+Standard chart source. Other difficulties remain ordinary. This is a batch
+request option, not a new song-package or v1 export field. No analysis or cues
+are generated from chart gaps.
+
+The service independently checks the acquired audio hash and version against
+this metadata. It retains every ordinary chart/hash. After normal validation,
+each difficulty independently reserves **all its charts'** complete spans from
+visible approach through late judgement, including sustained notes and
+whole-body activity. It calls the existing musical knee planner for left,
+both and right hands, validates the closed schema2/package/chart/hash binding,
+and includes the annotations in the same atomic collection write. The
+schema-required mixed plan is inert (no transitions); it does not switch modes.
+Omission leaves the original package/export behavior unchanged.
+
+The result's package entries include `musicalKneeDiagnostics`: accepted counts
+and each omitted actual drop's reason, conflicting activity count and chart IDs.
+These diagnostics are not extra fields in the closed annotation schema. Zero
+safe cues is a valid result, not permission to shorten reservations or fabricate
+beats. Existing persisted load/export/import preserve the annotations.
+
+`node scripts/validate-real-import-musical-knees.js` uses the existing local
+15e09 original ZIP and its retained original analysis; override their paths with
+`AEROBEAT_KNEE_REAL_ZIP` and `AEROBEAT_KNEE_REAL_ANALYSIS`. It does not download or
+publish music. Actual December4 result: every difficulty's left/both/right plans
+has zero safe cues because all three real drop windows overlap ordinary chart
+activity. Ordinary package hashes remain identical; mismatched audio/version
+fail before persistence. Actual normal content load/reload and Flow/Boxing
+selection are checked separately from browser or scored-controller acceptance.
+
+The audio-analysis owner confirms 15e09 is an intentional zero-cue case. Do not
+remove ordinary notes, relax reservations or force this song positive. Positive
+real-song acceptance uses the owner-supplied original 6b55 Hard analysis instead.
+
+`node scripts/validate-real-positive-import-musical-knees.js` exercises actual
+6b55 ZIP acquisition and the assembly metadata lookup before normal batch
+conversion. All original chart/package hashes stay identical to the plain-import
+baseline. Hard has one safely accepted cue per left/both/right alternative at
+exactly68s (full64.8–68.8s window), and the normal Flow and Boxing streams each
+retain all ordinary events plus that knee. Strict binding, atomic store,
+export/reimport and content reload pass. The actual current planning bound is
+259000ms. Other difficulties receive no Hard-specific annotations. Wrong actual
+Info/Hard hashes reject before persistence.
+
+The vendor computes source hash `e855d1a7b17904322aa3ebaf3bb002421bce568a` from this
+retained archive. The test explicitly does not claim live published-version
+lookup; normal browser acquisition must resolve that and match its computed
+source. The source-version value in the old backend summary (`f3bb3036...`) is
+an archive SHA256 prefix, not a BeatSaver version. It is not copied into metadata
+or package bindings. Every annotation binds the newly converted actual root,
+not the old generated package hash. There are no generated globals in normal
+raw import; no mixed/global engine behavior was added.
+
+The latest owner sources were inspected at authoring `7bf1625d` and content
+`f52a6743`. Their existing knee planner retains the same exact-drop, closed-span
+exclusion semantics, and their content runtime already exposes package-bound
+annotations through `getMusicalVariants()`. The newer authoring validator adds
+schema3 stance behavior, but schema2 knees already work in this assignment's
+pinned tuple. Its normal batch service still does not attach musical annotations.
+The smallest correction remains this optional normal-service seam, reusing the
+existing planner/validator/transport, not a duplicate planner or broad engine
+upgrade. Do not write the other owners' mixed worktrees or silently repin them.
+
 ## License
 
 The code is [MIT](LICENSE), Copyright (c) 2026 Gambit Games LLC.
