@@ -2,7 +2,7 @@
 
 Owner C19. Source Bead aerobeat-web-content-authoring-ur8 (existing ledger accessed only from .knee-real-store-authoring-c19); parent aerobeat-web-assembly-4x3av. Baseline detached55f98bf. C4 approved19:39ET; newest assignment requires frequent changes and max4same-height straights when measured data/safety permit, superseding historical sparse proposal. No commit/push.
 
-Status: **IMPLEMENTED; parent integrating after focused QA and its bounded correction.** C4 authorized proceeding with height integration at22:41 despite the guard case's API-origin dependency, and permits one combined build for both checks. No installed/comfort/musical-quality acceptance claimed.
+Status: **SOURCE COMPLETE and integrated.** The no-commit restriction described the original coding-only delegation. Parent committed/pushed c35f109 on the existing recovery line after C4 allowed combined integration at22:41. Assembly3be/gameplay429 subsequently passed the actual normal import/calibration/Start height check: two visible tiers and two genuine hits, including changed high. C4 accepted functional height at December5 00:39; the invalid absolute equipment-anchor observer and its original exit2 remain documented in the assembly plan. A corrected future observer was checked locally without a native rerun. Full-suite missing54510 input, physical comfort and musical quality remain disclosed; no full-suite or human pass is inferred. The assembly owns public and human acceptance.
 
 ## Scope and next check
 
