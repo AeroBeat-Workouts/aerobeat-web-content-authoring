@@ -287,6 +287,35 @@ or package bindings. Every annotation binds the newly converted actual root,
 not the old generated package hash. There are no generated globals in normal
 raw import; no mixed/global engine behavior was added.
 
+### Knees during cached selection and lane changes
+
+Normal library selection regenerates cached Boxing charts, even when the
+selected mode is Flow. Changed settings produce a new package hash, so the
+previously stored annotation cannot safely be reused. Call
+`reprocessBoxing(handle, converterSettings, { musicalKnees })` with the same
+validated original-analysis metadata used at import. The service reuses the
+existing knee baker against every regenerated chart's full hand reservations
+and returns fresh `musicalVariants` plus diagnostics, bound to the actual new
+root. It does not persist the preview, duplicate audio, retime cues or copy the
+old annotation. Conservative reservations can legitimately produce zero cues.
+
+Omitting the third argument (or its metadata) preserves the ordinary two-field
+`{ package, packageHash }` return. The normal assembly caller must explicitly
+supply supported-song metadata and forward the whole result to the content SDK.
+Missing or rejected annotations still trigger the SDK's existing clear control;
+never suppress that control or bypass cached regeneration to retain old knees.
+
+`node scripts/validate-real-cached-knee-reprocess.js` covers actual cached 6b55
+and all five 15e09 difficulties through regeneration, SDK replacement, and
+Flow/Boxing VR composition. It reproduces the old missing-handoff failure before
+checking the corrected path. Real changed settings must change every tested
+root; fresh 6b55 plans retain one68s cue per hand alternative, while every 15e09
+plan remains zero. Stricter reservations suppress the positive cue honestly.
+Old bindings reject and clear, wrong source/audio metadata rejects, and ordinary
+Flow/audio/persisted collections stay unchanged. The SDK alias is the exact clean
+commit/tree used by the real build, not main or a mock consumer. These are local
+source integration results, not browser or physical-controller acceptance.
+
 The latest owner sources were inspected at authoring `7bf1625d` and content
 `f52a6743`. Their existing knee planner retains the same exact-drop, closed-span
 exclusion semantics, and their content runtime already exposes package-bound
