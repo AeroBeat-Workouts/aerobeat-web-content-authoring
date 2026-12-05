@@ -274,6 +274,39 @@ reservations for a real package and explicit late-judgement duration.
 cue JSON, rejects any omitted unsafe cue, and checks all five events and finish12.
 No synthetic chart/analysis or media asset is committed as a review substitute.
 
+### Selected-v1 minimum normal v4 codec
+
+The root and existing `/musical-variant-annotations` subpath export
+`musicalVariantAnnotationsV4Schema`. Existing annotation and package-binding
+validators admit only explicit `schemaVersion:4, plannerVersion:"4.0.0"`.
+This minimum port preserves normal converter/knee fixes and all v1–v3 schemas,
+planners, defaults, hashes and rejection rules. It adds no planner or container,
+package, chart, note or runtime-selection fields.
+
+V4 keeps the closed v3 root, stance actions and optional strict knee plans.
+Policy contains only `recoveryMs`, `maximumShiftMs`, `minimumSpacingMs`, `beatStep`;
+`cueLeadMs` is forbidden. Plans are `[lane-turns]` or `[mixed,lane-turns]`.
+Mixed requires its existing `cueDurationMs`; lane-turns forbids that scalar.
+Seven-field cuts retain individually positive cue-to-cut warnings, coherent
+clock/heading states, initial/final12 and only shortest signed ±30/60/90 steps.
+Empty stays forward; no multiple-of12 count is required. Existing full activity,
+concurrent-global, knee and stance reservations and authored-time binding remain.
+The codec's flexible positive warnings do **not** set generation policy: approved
+selected true90 uses4500ms warning/2500ms baked incoming grace. Existing360 remains
+full-circle twelve30 steps/v3 with600ms cues, not a forced v4 migration.
+
+Existing export/inspection/storage/import and the normal content reader carry
+v4 through their public validators. No reader production delta or dependency
+version knob is needed. Existing v3 also permits an empty **unselected** full-circle
+carrier for knee-only Flow/Boxing with lane off. The host clears authored selection
+with `null` and composes normal selected knees; it must not activate the carrier
+or count its empty transitions as successful360. Mixed with lane off uses only
+its actual Mixed plan. This is explicit caller policy, not auto-activation.
+
+Focused check: `node scripts/validate-selected-v1-codec.js` (in `test:unit`).
+The paired service tests cover actual public export/import/closed-load/reload;
+synthetic library/source checks are not native or physical acceptance.
+
 ## Validation
 
 ```bash

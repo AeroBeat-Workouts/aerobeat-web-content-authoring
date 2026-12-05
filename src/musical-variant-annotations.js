@@ -111,6 +111,36 @@ export const musicalVariantAnnotationsV3Schema = {
   }
 };
 
+const v4MixedPlanSchema = {
+  ...structuredClone(musicalVariantAnnotationsV3Schema.properties.plans.items.oneOf[0]),
+  required: ["variant", "initialState", "transitions", "cueDurationMs"]
+};
+const v4LanePlanSchema = {
+  ...structuredClone(musicalVariantAnnotationsSchema.properties.plans.items.oneOf[2]),
+  properties: {
+    ...structuredClone(musicalVariantAnnotationsSchema.properties.plans.items.oneOf[2].properties),
+    variant: { const: "lane-turns" },
+    transitions: structuredClone(musicalVariantAnnotationsV3Schema.properties.plans.items.oneOf[2].properties.transitions)
+  }
+};
+
+/** Explicit opt-in mixed-angle route; legacy schemas and planner defaults stay exact. */
+export const musicalVariantAnnotationsV4Schema = {
+  ...structuredClone(musicalVariantAnnotationsV3Schema),
+  properties: {
+    ...structuredClone(musicalVariantAnnotationsV3Schema.properties),
+    schemaVersion: { const: 4 }, plannerVersion: { const: "4.0.0" },
+    policy: {
+      type: "object", additionalProperties: false, required: policyKeys.filter((key) => key !== "cueLeadMs"),
+      properties: { recoveryMs: { type: "number", minimum: 0 }, maximumShiftMs: { type: "number", minimum: 0 }, minimumSpacingMs: { type: "number", minimum: 0 }, beatStep: { type: "number", exclusiveMinimum: 0 } }
+    },
+    plans: { type: "array", oneOf: [
+      { minItems: 1, maxItems: 1, prefixItems: [structuredClone(v4LanePlanSchema)], items: false },
+      { minItems: 2, maxItems: 2, prefixItems: [structuredClone(v4MixedPlanSchema), structuredClone(v4LanePlanSchema)], items: false }
+    ] }
+  }
+};
+
 /**
  * Validate standalone sidecar data, never existing song-package fields.
  * Does not recompute canonical beat mapping, acoustic shift, or chart reservations:
@@ -123,11 +153,12 @@ export const musicalVariantAnnotationsV3Schema = {
 export function validateMusicalVariantAnnotations(value) {
   const versionDescriptor = value && typeof value === "object" ? Object.getOwnPropertyDescriptor(value, "schemaVersion") : undefined;
   const version = versionDescriptor && "value" in versionDescriptor ? versionDescriptor.value : undefined;
-  const v2 = version === 2, v3 = version === 3;
-  const hasKnees = v2 || (v3 && Object.hasOwn(/** @type {object} */ (value), "kneePlans"));
+  const v2 = version === 2, v3 = version === 3, v4 = version === 4;
+  const authoredVersion = v3 || v4;
+  const hasKnees = v2 || (authoredVersion && Object.hasOwn(/** @type {object} */ (value), "kneePlans"));
   const keys = ["schema", "schemaVersion", "plannerVersion", "durationMs", "policy", "lateJudgementMs", "activityIntervalsMs", "chartBindings", "plans"];
-  const root = object(value, [...keys, ...(hasKnees ? ["kneePlans"] : []), ...(v3 ? ["stanceActions"] : [])]);
-  if (root.schema !== "aerobeat.musical-variants" || root.schemaVersion !== (v3 ? 3 : v2 ? 2 : 1) || root.plannerVersion !== (v3 ? "3.0.0" : v2 ? "2.0.0" : "1.0.0")) throw new TypeError("Unsupported musical variant annotation version");
+  const root = object(value, [...keys, ...(hasKnees ? ["kneePlans"] : []), ...(authoredVersion ? ["stanceActions"] : [])]);
+  if (root.schema !== "aerobeat.musical-variants" || root.schemaVersion !== (v4 ? 4 : v3 ? 3 : v2 ? 2 : 1) || root.plannerVersion !== (v4 ? "4.0.0" : v3 ? "3.0.0" : v2 ? "2.0.0" : "1.0.0")) throw new TypeError("Unsupported musical variant annotation version");
   const duration = number(root.durationMs);
   if (hasKnees) {
     let previousProfile = "";
@@ -139,8 +170,8 @@ export function validateMusicalVariantAnnotations(value) {
     }
   }
   number(root.lateJudgementMs);
-  const policy = object(root.policy, policyKeys);
-  const cueLead = number(policy.cueLeadMs, Number.MAX_VALUE), recovery = number(policy.recoveryMs, Number.MAX_VALUE), spacing = number(policy.minimumSpacingMs, Number.MAX_VALUE);
+  const policy = object(root.policy, v4 ? policyKeys.filter((key) => key !== "cueLeadMs") : policyKeys);
+  const cueLead = v4 ? 0 : number(policy.cueLeadMs, Number.MAX_VALUE), recovery = number(policy.recoveryMs, Number.MAX_VALUE), spacing = number(policy.minimumSpacingMs, Number.MAX_VALUE);
   number(policy.maximumShiftMs, Number.MAX_VALUE);
   const beatStep = number(policy.beatStep, Number.MAX_VALUE);
   if (beatStep === 0) throw new RangeError("beatStep must be positive");
@@ -167,33 +198,41 @@ export function validateMusicalVariantAnnotations(value) {
   }
   let previousVariant = -1;
   const ids = new Set();
-  for (const entry of array(root.plans, 3, 1)) {
-    const hasCueDuration = v3 && entry !== null && typeof entry === "object" && Object.hasOwn(entry, "cueDurationMs");
+  for (const entry of array(root.plans, v4 ? 2 : 3, 1)) {
+    const hasCueDuration = authoredVersion && entry !== null && typeof entry === "object" && Object.hasOwn(entry, "cueDurationMs");
     const plan = object(entry, ["variant", "initialState", "transitions", ...(hasCueDuration ? ["cueDurationMs"] : [])]);
     const planCueLead = hasCueDuration ? number(plan.cueDurationMs) : cueLead;
-    const variant = text(plan.variant), rank = variants.indexOf(variant);
+    const variant = text(plan.variant), rank = (v4 ? ["mixed", "lane-turns"] : variants).indexOf(variant);
+    if (v4 && ((variant === "mixed" && !hasCueDuration) || (variant === "lane-turns" && hasCueDuration))) throw new TypeError("V4 requires Mixed cueDurationMs and forbids lane-turns cueDurationMs");
     if (rank <= previousVariant || rank === -1) throw new TypeError("Variants must be unique in canonical order");
     previousVariant = rank;
     state(plan.initialState, variant, 0);
-    let previousCut = -Infinity, previousRecovery = -Infinity, previousBeat = -Infinity;
+    let previousCut = -Infinity, previousRecovery = -Infinity, previousBeat = -Infinity, previousHeading = 0;
     const candidates = new Set();
     const transitions = array(plan.transitions, 4_096);
     for (let index = 0; index < transitions.length; index += 1) {
       const cut = object(transitions[index], ["id", "sourceCandidateId", "sourceCandidateKind", "cueTimeMs", "cutTimeMs", "authoredBeat", "state"]);
       const id = text(cut.id, 280), candidate = text(cut.sourceCandidateId);
-      if (cut.sourceCandidateKind !== "section" && cut.sourceCandidateKind !== "drop" && !(v3 && cut.sourceCandidateKind === "authored")) throw new TypeError("Invalid candidate kind");
+      if (cut.sourceCandidateKind !== "section" && cut.sourceCandidateKind !== "drop" && !(authoredVersion && cut.sourceCandidateKind === "authored")) throw new TypeError("Invalid candidate kind");
       const candidateKey = `${cut.sourceCandidateKind}:${candidate}`;
       if (id !== `${variant}:${candidateKey}` || ids.has(id) || candidates.has(candidateKey)) throw new TypeError("Invalid or duplicate transition identity");
       ids.add(id); candidates.add(candidateKey);
       const cue = number(cut.cueTimeMs, duration), time = number(cut.cutTimeMs, duration), beat = number(cut.authoredBeat, Number.MAX_SAFE_INTEGER);
-      if (cue > time || cue !== time - planCueLead || time + recovery > duration || cue <= previousRecovery || time - previousCut < spacing || beat <= previousBeat) throw new RangeError("Invalid transition timing/order");
+      if ((v4 ? cue >= time : cue > time) || (!(v4 && variant === "lane-turns") && cue !== time - planCueLead) || time + recovery > duration || cue <= previousRecovery || time - previousCut < spacing || beat <= previousBeat) throw new RangeError("Invalid transition timing/order");
       // Closed activity/preparation/recovery intervals must not touch.
       if (activities.some(({ start, end }) => start <= time + recovery && end >= cue)) throw new RangeError("Transition overlaps scheduled activity");
-      state(cut.state, variant, index + 1, v3 && cut.sourceCandidateKind === "authored");
+      state(cut.state, variant, index + 1, authoredVersion && cut.sourceCandidateKind === "authored");
+      if (variant === "lane-turns") {
+        const heading = /** @type {{headingDegrees:number}} */ (cut.state).headingDegrees;
+        const angle = (heading - previousHeading + 540) % 360 - 180;
+        if (![30, 60, 90].includes(Math.abs(angle))) throw new RangeError("Lane turn must be shortest signed30/60/90 degrees");
+        previousHeading = heading;
+      }
       previousCut = time; previousRecovery = time + recovery; previousBeat = beat;
     }
   }
-  if (v3) {
+  if (v4 && previousVariant !== 1) throw new TypeError("V4 requires exactly one lane-turns plan");
+  if (authoredVersion) {
     const plans = /** @type {Record<string, unknown>[]} */ (root.plans);
     const mixed = plans.find((plan) => plan.variant === "mixed");
     const actions = kneeArray(root.stanceActions, 4_096);
@@ -322,7 +361,7 @@ export function validateMusicalVariantPackageBinding(value, packageRecord, packa
   if (!binding || binding.packageHash !== packageHash) throw new TypeError("Musical variant package binding mismatch");
   const boundIds = array(binding.chartIds, 4_096, 1);
   if (boundIds.length !== chartIds.length || chartIds.some((id, index) => id !== boundIds[index])) throw new TypeError("Musical variant chart binding mismatch");
-  if (root.schemaVersion === 3) {
+  if (root.schemaVersion === 3 || root.schemaVersion === 4) {
     // Runtime snapshots use null-prototype data records; canonical timing accepts
     // ordinary records. Copy only already-checked exact data fields, not getters.
     const timing = object(packageData(packageData(packageRecord, "song"), "timing"), ["anchorMs", "tempoSegments", "stopSegments", "timeSignatureSegments"]);
@@ -388,6 +427,11 @@ function state(value, variant, index, authored = false) {
     if (record.mode !== (index % 2 === 0 ? "flow" : "boxing")) throw new TypeError("Invalid alternating Mixed state");
   } else {
     const record = object(value, ["clockPosition", "headingDegrees"]);
+    if (variant === "lane-turns") {
+      const clock = number(record.clockPosition, 12), heading = number(record.headingDegrees, 330);
+      if (!Number.isInteger(clock) || clock < 1 || heading !== (clock % 12) * 30 || (index === 0 && clock !== 12)) throw new TypeError("Invalid coherent lane heading state");
+      return;
+    }
     const offsets = [0, 1, 2, 1, 0, -1, -2, -1];
     const position = variant === "ninety" ? (authored ? (index % 2 === 0 ? 0 : 11) : (offsets[index % 8] + 12) % 12) : index % 12;
     if (record.clockPosition !== (position || 12) || record.headingDegrees !== position * 30) throw new TypeError("Invalid heading state sequence");
