@@ -143,6 +143,7 @@ export function createAeroWebContentAuthoringService(options = {}) {
               modifiers: [...normalizedOptions.modifiers],
               ...(converterProfile ? { converterProfile: cloneData(converterProfile) } : {}),
               ...(normalizedOptions.converterSettings ? { converterSettings: cloneData(normalizedOptions.converterSettings) } : {}),
+              ...(normalizedOptions.musicalKnees ? { musicalKnees: cloneData(normalizedOptions.musicalKnees) } : {}),
               ...(normalizedOptions.presentationSuggestion ? { presentationSuggestion: cloneData(normalizedOptions.presentationSuggestion) } : {})
             }
           };
@@ -302,6 +303,7 @@ export function createAeroWebContentAuthoringService(options = {}) {
         sourceBeatmapFormat: source.sourceBeatmapFormat, sourceBeatmapVersion: source.sourceBeatmapVersion,
         sourceDifficultyHash: source.sourceDifficultyHash, converterProfile: source.converterProfile,
         converterSettings: reprocessSettings,
+        ...(musicalKnees ? { musicalKnees, audioContentHash: existing.song.audio?.contentHash } : {}),
         modifiers: oldChart.prototype.modifiers.filter((modifier) => supportedModifiers.includes(modifier)),
         presentationSuggestion: oldChart.presentationSuggestion
       }, variant);

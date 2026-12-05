@@ -242,7 +242,9 @@ request option, not a new song-package or v1 export field. No analysis or cues
 are generated from chart gaps.
 
 The service independently checks the acquired audio hash and version against
-this metadata. It retains every ordinary chart/hash. After normal validation,
+this metadata. With measured energy it now varies straight placement as described
+below; every ordinary demand remains, but changed placements change chart/package
+hashes. After normal validation,
 each difficulty independently reserves **all its charts'** complete spans from
 visible approach through late judgement, including sustained notes and
 whole-body activity. It calls the existing musical knee planner for left,
@@ -262,8 +264,9 @@ beats. Existing persisted load/export/import preserve the annotations.
 `AEROBEAT_KNEE_REAL_ZIP` and `AEROBEAT_KNEE_REAL_ANALYSIS`. It does not download or
 publish music. Actual December4 result: every difficulty's left/both/right plans
 has zero safe cues because all three real drop windows overlap ordinary chart
-activity. Ordinary package hashes remain identical; mismatched audio/version
-fail before persistence. Actual normal content load/reload and Flow/Boxing
+activity. That earlier knee-only result kept package hashes identical; music-led
+straight placement now changes supported 15e09 roots. Mismatched audio/version
+still fail before persistence. Actual normal content load/reload and Flow/Boxing
 selection are checked separately from browser or scored-controller acceptance.
 
 The audio-analysis owner confirms 15e09 is an intentional zero-cue case. Do not
@@ -272,8 +275,9 @@ real-song acceptance uses the owner-supplied original 6b55 Hard analysis instead
 
 `node scripts/validate-real-positive-import-musical-knees.js` exercises actual
 6b55 ZIP acquisition and the assembly metadata lookup before normal batch
-conversion. All original chart/package hashes stay identical to the plain-import
-baseline. Hard has one safely accepted cue per left/both/right alternative at
+conversion. Hard has no row-derived straights, so its original chart/package
+hashes still match the plain-import baseline; this is not a claim that analysis
+leaves straight-containing charts unchanged. Hard has one safely accepted cue per left/both/right alternative at
 exactly68s (full64.8–68.8s window), and the normal Flow and Boxing streams each
 retain all ordinary events plus that knee. Strict binding, atomic store,
 export/reimport and content reload pass. The actual current planning bound is
@@ -288,6 +292,62 @@ an archive SHA256 prefix, not a BeatSaver version. It is not copied into metadat
 or package bindings. Every annotation binds the newly converted actual root,
 not the old generated package hash. There are no generated globals in normal
 raw import; no mixed/global engine behavior was added.
+
+### Music-led straight heights using the same original analysis
+
+The existing `musicalKnees` metadata also reaches normal batch Worker conversion
+and `reprocessBoxing(handle, settings, { musicalKnees })`. Direct
+`convertDifficulty`/`reprocessBoxingChart` accept the same optional metadata. No
+new API, cache, schema or audio analysis is introduced. Exact audio/version and
+optional Info/difficulty bindings are checked before placement; another bound
+difficulty remains ordinary. The existing import seam requires original unshifted
+audio. It uses `chartSeconds` directly, never adds lead or guesses meter.
+
+Family selection and ordinary safety/spacing/count decisions happen first.
+Only straight spatial targets then use existing top/middle/bottom rows0/1/2;
+hands, lanes, event IDs, source rows/lineage, times and nonstraight beats stay
+unchanged. Final targets recompute judged subcells and pass the same obstacle
+blocking filter. Trace targets and hashes bind the resulting placement. Existing
+runtime shared row/tier placement supplies the ±0.40WU envelope and calibrated
+reach; the SDK does not create offsets, change tuning or add a wrist-reach gate.
+Seated and One-handed remain downstream controls, not new SDK modifiers.
+
+For each straight, map its bin's `rmsRelative` to the song's measured min–max
+range. Neighbor-bin rises/falls bias that level by ±0.12; an agreeing sustained
+RMS section rise/fall adds ±0.08. Values in the lower/middle/upper thirds request
+low/middle/high. A spectral-only section contributes no energy-direction vote.
+These are deterministic placement policy thresholds, not new analyzer fields.
+Every straight is considered, not just one accent per bin. Middle bridges
+opposite extremes. Each changed straight also checks the actual previous and
+following fixed hook/uppercut target, globally and for its hand, so neither
+forward nor backward mixed-family edges gain an extreme jump. Neighboring chosen
+straights still stay at most one tier apart. After four same-tier straights,
+consider every safe tier, ranked by measured level/trend, then return toward the
+requested energy tier. Fixed neighbors can force middle and extend a run. This cap is deliberate movement variety within sustained measured
+energy, not a claim of per-note onset detection. Never drop or retime a demand.
+
+Absent metadata or absent/empty energy summaries preserve the exact old package.
+Flat populated summaries use middle without fabricated intensity or cap-driven
+alternation. Missing time coverage also selects middle. Flat/missing data or no
+safe adjacent alternative can therefore exceed four; safety wins over variety.
+Invalid/out-of-range/overlapping bins reject. The import seam still rejects
+nonzero lead, malformed timing and mismatched source/audio instead of silently
+realigning or falling back.
+
+`node scripts/validate-straight-heights.js` and
+`node scripts/validate-straight-height-transport.js` are part of `test:unit`.
+They exercise deterministic conversion, tier/hand adjacency, unchanged ordinary
+demands, flat/absent/malformed data, real Worker executor transport, normal
+service persistence/export and ephemeral cached regeneration. Optional arguments
+to the first script are an existing source ZIP, unmodified package and original
+analysis JSON; it reauthors locally without analyzing or fetching audio.
+Retained15e09 Easy: each Boxing variant keeps132 events/45 straights, changes
+heights16 times, longest same-tier run45→6 (fixed-neighbor safety exception), with
+11high/34middle/0low. No new forbidden global or same-hand punch edges; existing
+extreme edges across all families reduce from81 to38 (counting both sequence
+views; immutable nonstraight edges are not repaired here). Retained6b55
+Hard keeps280 events and has0 straights, so cannot demonstrate height variation.
+These are local source results, not installed, musical-quality or comfort proof.
 
 ### Knees during cached selection and lane changes
 

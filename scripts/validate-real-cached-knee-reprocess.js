@@ -2,6 +2,7 @@
 // Actual retained archives -> cached regeneration -> the exact build-pinned SDK.
 // No browser, synthetic analysis, network, alternate consumer or time controls.
 import assert from "node:assert/strict";
+import { assertStraightHeightPreservation } from "./assert-straight-height-preservation.js";
 import { readFileSync } from "node:fs";
 import { createAeroBeatSaverVendorService } from "@aerobeat/web-vendor-beatsaver";
 import { createAeroWebContentAuthoringService, createMemoryPersistenceAdapter } from "../src/index.js";
@@ -47,8 +48,8 @@ for (const id of ["6b55", "15e09"]) {
     const ordinary = await service.reprocessBoxing(entry.handle, settings);
     assert.deepEqual(Object.keys(ordinary).sort(), ["package", "packageHash"], "no metadata keeps the original ordinary contract");
     const fresh = await service.reprocessBoxing(entry.handle, settings, { musicalKnees: rehydrated });
-    assert.deepEqual(fresh.package, ordinary.package, "adding annotations must not change regenerated ordinary targets");
-    assert.equal(fresh.packageHash, ordinary.packageHash);
+    await assertStraightHeightPreservation(ordinary.package, fresh.package, ordinary.packageHash, fresh.packageHash);
+    if (id === "6b55") assert.equal(fresh.packageHash, ordinary.packageHash, "actual Hard has no straight demands to reposition");
     assert.notEqual(fresh.packageHash, originalHash, "real changed settings must exercise a new package root");
     assert.deepEqual(fresh.package.song, stored.package.song, "verified audio/timing stay unchanged");
     const flow = (pkg) => pkg.charts.find((chart) => chart.mode === "flow");

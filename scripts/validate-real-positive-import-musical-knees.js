@@ -1,6 +1,7 @@
 // @ts-check
 // Actual 6b55 archive. No package replacement, fixed published version or globals.
 import assert from "node:assert/strict";
+import { assertStraightHeightPreservation } from "./assert-straight-height-preservation.js";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createAeroBeatSaverVendorService } from "@aerobeat/web-vendor-beatsaver";
@@ -57,8 +58,10 @@ assert.equal(hard.package.source?.["sourceVersionHash"], acquired.sourceHash);
 for (const row of result.packages) {
   const original = baseline.packages.find((before) => before.difficultyId === row.difficultyId);
   assert.ok(original);
-  assert.deepEqual(row.handle.packageHash, original.handle.packageHash, "ordinary actual roots must be unchanged");
   const loaded = await service.loadPackage(row.handle);
+  const before = await service.loadPackage(original.handle);
+  await assertStraightHeightPreservation(before.package, loaded.package, `sha256:${original.handle.packageHash.value}`, `sha256:${row.handle.packageHash.value}`);
+  assert.deepEqual(row.handle.packageHash, original.handle.packageHash, "unbound difficulties and actual Hard with zero straights keep identical roots");
   if (row.difficultyId !== "Hard") assert.equal(loaded.musicalVariants, undefined, "Hard metadata must not leak to another difficulty");
 }
 const contentPath = `${root}/.knee-real-store-content-c19/src/index.js`;

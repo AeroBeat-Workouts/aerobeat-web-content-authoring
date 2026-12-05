@@ -1,6 +1,7 @@
 // @ts-check
 // Actual retained ZIP + original PCM analysis; no network or generated chart.
 import assert from "node:assert/strict";
+import { assertStraightHeightPreservation } from "./assert-straight-height-preservation.js";
 import { readFileSync } from "node:fs";
 import { createAeroBeatSaverVendorService } from "@aerobeat/web-vendor-beatsaver";
 import { createAeroWebContentAuthoringService, createMemoryPersistenceAdapter, inspectAuthoredPackageExport } from "../src/index.js";
@@ -24,13 +25,13 @@ const persistence = { ...memory, async putCollection(batch, options) { writes++;
 const service = createAeroWebContentAuthoringService({ persistence });
 const options = { sourceProvider: "beatsaver", sourceId: "15e09", sourceVersionHash: acquired.sourceHash, includeAudio: true, cacheSourceEntries: true };
 const baseline = await service.convertAllStandardAndPersist(acquired.source, options);
-const baselineHashes = await Promise.all(baseline.packages.map(async (entry) => `sha256:${(await service.loadPackage(entry.handle)).handle.packageHash.value}`));
+const baselinePackages = await Promise.all(baseline.packages.map((entry) => service.loadPackage(entry.handle)));
 const result = await service.convertAllStandardAndPersist(acquired.source, { ...options, musicalKnees: input });
 assert.equal(writes, 2, "each complete batch writes one atomic collection");
 const diagnostic = [];
 for (const [index, entry] of result.packages.entries()) {
   const loaded = await service.loadPackage(entry.handle);
-  assert.equal(`sha256:${loaded.handle.packageHash.value}`, baselineHashes[index], "ordinary real charts and package hash must remain byte-identical");
+  await assertStraightHeightPreservation(baselinePackages[index].package, loaded.package, `sha256:${baselinePackages[index].handle.packageHash.value}`, `sha256:${loaded.handle.packageHash.value}`);
   assert.ok(loaded.musicalVariants);
   validateMusicalVariantPackageBinding(loaded.musicalVariants, loaded.package, `sha256:${loaded.handle.packageHash.value}`);
   const plans = /** @type {{kneePlans:{hands:string[],cues:unknown[]}[]}} */ (loaded.musicalVariants);
@@ -81,5 +82,5 @@ const repeated = annotateImportedMusicalKnees(loaded.package, `sha256:${loaded.h
 assert.ok(repeated);
 assert.deepEqual(repeated.annotation, loaded.musicalVariants);
 console.log(JSON.stringify({ evidence:"actual local BeatSaver ZIP -> normal batch conversion -> hash-bound schema2 persistence/export/reload; no browser acceptance", sourceVersion: acquired.sourceHash, audioContentHash:input.audioContentHash, drops:analysis.drops.map((drop)=>drop.chartSeconds), diagnostic }, null, 2));
-console.log("PASS actual real-import musical knee seam, unchanged chart hashes, roundtrip, exact-audio/version rollback and strict metadata");
+console.log("PASS actual real-import musical knee seam, straight-height-only changes, validated hashes, roundtrip, exact-audio/version rollback and strict metadata");
 service.destroy();

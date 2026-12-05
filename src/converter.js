@@ -3,6 +3,7 @@
 import { deriveObstacleGridMask, isObstacleGameplayGeometry, isObstacleSourceGeometry, maximumObstaclesPerChart } from "@aerobeat/web-contracts/obstacle-contracts";
 import { canonicalJson, cloneData, deepFreeze, prefixedSha256 } from "./canonical.js";
 import { normalizeConverterProfile } from "./converter-profile.js";
+import { normalizeImportMusicalKnees } from "./import-musical-knees.js";
 import { createAuthoredNotePalette, flowPaletteReference, verifySourceNotePalette } from "./note-palette.js";
 import { verifyBeatSaberSpawnTiming } from "./spawn-timing.js";
 import { authoredPackageSchemaId, authoredPackageSchemaVersion, authoredPackageVersion, flowChartSchemaId, flowChartSchemaVersion, flowCollidersRulesetId, flowContentIdentity, flowRulesetVariants } from "./flow-contract.js";
@@ -46,7 +47,7 @@ const boxingVariants = {
  * Convert one normalized difficulty into three collider Boxing charts (no-knee, knee, VR) plus Flow.
  *
  * @param {Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>} sourceSummary
- * @param {{difficulty: Difficulty, songToken: string, songName: string, bpm: number, noteJumpMovementSpeed: number, noteJumpStartBeatOffset: number, spawnTiming: unknown, sourceProvider: string, sourceId: string, sourceVersionHash: string, sourceInfoFormat: "v2"|"v4", sourceInfoVersion: string|null, sourceInfoHash: string, sourceDifficultyPath: string, sourceBeatmapFormat: "v2"|"v3"|"v4", sourceBeatmapVersion: string|null, sourceDifficultyHash: string, notePalette: unknown, audioPath?: string, audioContentHash?: string, modifiers?: readonly string[], presentationSuggestion?: Readonly<Record<string, unknown>>, converterProfile?: Readonly<Record<string, unknown>>, converterSettings?: Readonly<Record<string, unknown>>}} options
+ * @param {{difficulty: Difficulty, songToken: string, songName: string, bpm: number, noteJumpMovementSpeed: number, noteJumpStartBeatOffset: number, spawnTiming: unknown, sourceProvider: string, sourceId: string, sourceVersionHash: string, sourceInfoFormat: "v2"|"v4", sourceInfoVersion: string|null, sourceInfoHash: string, sourceDifficultyPath: string, sourceBeatmapFormat: "v2"|"v3"|"v4", sourceBeatmapVersion: string|null, sourceDifficultyHash: string, notePalette: unknown, audioPath?: string, audioContentHash?: string, musicalKnees?: import("./import-musical-knees.js").ImportMusicalKnees, modifiers?: readonly string[], presentationSuggestion?: Readonly<Record<string, unknown>>, converterProfile?: Readonly<Record<string, unknown>>, converterSettings?: Readonly<Record<string, unknown>>}} options
  * @param {(progress: number, phase: string) => void} [onProgress]
  * @returns {Promise<Readonly<{package: DataRecord, packageHash: string, sourceHash: string, charts: DataRecord[], traces: DataRecord[], flowTrace: DataRecord}>>}
  */
@@ -172,7 +173,13 @@ export async function reprocessBoxingChart(sourceSummary, options, variantName =
   const sourceHash = await prefixedSha256(canonicalJson(sourceSummary));
   const rowRecipe = /** @type {DataRecord} */ (recipeDefinitions.find((recipe) => String(recipe.recipeId) === rowFamilyRecipeId) ?? recipeDefinitions[0]);
   const modifiers = normalizeModifiers(options.modifiers ?? []);
-  const generated = await generateEvents(sourceSummary, difficulty, bpm, rowRecipe, modifiers, converterSettings, variant.knees, variant.eventMinGapMs);
+  // Reuse original-analysis intake; bind before it can influence ordinary targets.
+  const musical = options.musicalKnees ? normalizeImportMusicalKnees(options.musicalKnees) : null;
+  if (musical && (musical.audioContentHash !== options.audioContentHash || musical.sourceVersionHash !== options.sourceVersionHash ||
+      (musical.sourceBinding && musical.sourceBinding.sourceInfoHash !== options.sourceInfoHash))) throw new TypeError("Musical analysis does not match acquired audio/source: hash mismatch");
+  const matched = musical && (!musical.sourceBinding || musical.sourceBinding.difficulty === difficulty);
+  if (matched && musical.sourceBinding && musical.sourceBinding.sourceDifficultyHash !== options.sourceDifficultyHash) throw new TypeError("Musical analysis source difficulty hash mismatch");
+  const generated = await generateEvents(sourceSummary, difficulty, bpm, rowRecipe, modifiers, converterSettings, variant.knees, variant.eventMinGapMs, matched ? musical.analysis : undefined);
   const rulesetId = variant.rulesetId;
   const chart = await colliderChartFor(generated, rowRecipe, difficulty, sanitizeToken(options.songToken || options.sourceId || "imported"), sourceHash, modifiers, options.presentationSuggestion, converterProfile, variant);
   const trace = {
@@ -215,7 +222,7 @@ async function colliderChartFor(generated, recipe, difficulty, songToken, source
 }
 
 /** @param {Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>} sourceSummary @param {Difficulty} difficulty @param {number} bpm @param {DataRecord} recipe @param {readonly string[]} modifiers @param {{guardRelocationRadius:number,reachAllowanceSubcells:number,guardSpacing:number,sameHandPunchMinGapMs:number,repeatedPunchSwitchChancePercent:number,repeatedGuardReplaceChancePercent:number,kneeStrikeChancePercent?:number,profileApplied:boolean,uppercutOppositeLane?:boolean,anyOppositeLane?:boolean}} converterSettings */
-async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers, converterSettings, kneeEnabled = false, eventMinGapMs = colliderPunchMinGapMs) {
+async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers, converterSettings, kneeEnabled = false, eventMinGapMs = colliderPunchMinGapMs, analysis = /** @type {DataRecord|undefined} */ (undefined)) {
   const trace = [];
   const obstacleWindows = obstaclesFor(sourceSummary.obstacles ?? [], bpm);
   const groups = noteGroups(sourceSummary.colorNotes ?? []);
@@ -348,7 +355,87 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
     beats.push(emitted); trace.push({ sourceEventIds: [sourceId], start: window.startBeat, end: window.endBeat, action: "emit", kind: "obstacle_checkpoint", type, sourceGeometry: cloneData(window.sourceGeometry), gameplayGeometry: cloneData(window.gameplayGeometry), gridMask: [...window.gridMask], blockedCells, noseSafeCells: safeCells });
   }
   beats.sort((left, right) => Number(left.start) - Number(right.start) || String(left.eventId).localeCompare(String(right.eventId)));
+  if (analysis) applyStraightHeights(beats, trace, bpm, analysis, (beat, row) => {
+    const original = /** @type {DataRecord} */ (beat.spatialTarget);
+    const cell = row * 4 + Number(original.targetCell) % 4;
+    const hand = String(beat.type).endsWith("_left") ? "left" : "right";
+    const blocked = blockedSubcellsAt(beatToMs(Number(beat.start), bpm), resolvedObstacleWindows);
+    const safe = acceptedSubcells(cell, "straight", hand).filter((subcell) => !blocked.has(subcell));
+    return safe.length ? { ...original, targetCell: cell, acceptedSubcells: safe } : null;
+  });
   return { beats, trace, familyCounts, optimizer: { punchMinGapMs: eventMinGapMs, sameHandPunchMinGapMs: sameHandGapMs, guardRule: "single_up_diagonal_low_row_not_after_uppercut", guardShareCap, simultaneousHands: "one_punch", ...(converterSettings.repeatedPunchSwitchChancePercent > 0 ? { repeatedPunchSwitchChancePercent: converterSettings.repeatedPunchSwitchChancePercent } : {}), ...(converterSettings.repeatedGuardReplaceChancePercent > 0 ? { repeatedGuardReplaceChancePercent: converterSettings.repeatedGuardReplaceChancePercent } : {}), ...(kneeEnabled && Number(converterSettings.kneeStrikeChancePercent ?? 0) > 0 ? { kneeStrikeChancePercent: converterSettings.kneeStrikeChancePercent } : {}), ...(converterSettings.profileApplied ? { guardRelocationRadius: converterSettings.guardRelocationRadius, reachAllowanceSubcells: converterSettings.reachAllowanceSubcells } : {}) } };
+}
+
+/** Apply measured-energy placement AFTER ordinary family/hand/count selection.
+ * Rows are existing authored tiers, not new world-space offsets or cue data.
+ * @param {DataRecord[]} beats @param {DataRecord[]} trace @param {number} bpm
+ * @param {DataRecord} analysis
+ * @param {(beat:DataRecord,row:number)=>DataRecord|null} safeTarget
+ */
+function applyStraightHeights(beats, trace, bpm, analysis, safeTarget) {
+  const energy = /** @type {{bins?:unknown}|undefined} */ (analysis.energy);
+  if (energy === undefined) return; // Old analyses without summaries stay exact.
+  if (!energy || !Array.isArray(energy.bins) || energy.bins.length > 128) throw new TypeError("Invalid musical energy bins");
+  const bins = energy.bins.map((value) => {
+    const bin = /** @type {{start?:{chartSeconds?:number},end?:{chartSeconds?:number},rmsRelative?:number,peakRelative?:number}} */ (value);
+    const start = bin?.start?.chartSeconds, end = bin?.end?.chartSeconds, rms = bin?.rmsRelative, peak = bin?.peakRelative;
+    if (typeof start !== "number" || !Number.isFinite(start) || typeof end !== "number" || !Number.isFinite(end) || end <= start ||
+        typeof rms !== "number" || !Number.isFinite(rms) || rms < 0 || rms > 1 || typeof peak !== "number" || !Number.isFinite(peak) || peak < rms || peak > 1) throw new TypeError("Invalid musical energy bin");
+    return { start, end, rms };
+  });
+  if (!bins.length) return;
+  if (bins.some((bin, index) => index > 0 && bin.start < bins[index - 1].end)) throw new TypeError("Overlapping musical energy bins");
+  const minimum = Math.min(...bins.map((bin) => bin.rms)), maximum = Math.max(...bins.map((bin) => bin.rms));
+  const range = maximum - minimum;
+  const sections = /** @type {{start:{chartSeconds:number},end:{chartSeconds:number},reasons:string[]}[]} */ (analysis.sections);
+  let previous = 1, run = 0;
+  /** @type {Record<string,number>} */
+  const byHand = {};
+  const emitted = new Map(trace.filter((entry) => entry.action === "emit" && entry.kind === "punch").map((entry) => [entry.eventId, entry]));
+  const punches = beats.filter((beat) => /^(straight|hook|uppercut)_(left|right)$/u.test(String(beat.type)));
+  /** @type {Map<DataRecord, DataRecord[]>} */
+  const neighbors = new Map(punches.map((beat) => [beat, []]));
+  // Check actual adjacent punch targets in BOTH directions, globally and per
+  // hand. Fixed hooks/uppercuts cannot move later to bridge a changed straight.
+  for (const sequence of [punches, punches.filter((beat) => String(beat.type).endsWith("_left")), punches.filter((beat) => String(beat.type).endsWith("_right"))]) {
+    for (let index = 0; index < sequence.length; index++) {
+      const adjacent = [sequence[index - 1], sequence[index + 1]].filter((beat) => beat && !String(beat.type).startsWith("straight_"));
+      neighbors.get(sequence[index])?.push(...adjacent);
+    }
+  }
+  for (const beat of beats) {
+    if (beat.type !== "straight_left" && beat.type !== "straight_right") continue;
+    const time = beatToMs(Number(beat.start), bpm) / 1000;
+    const index = bins.findIndex((bin) => time >= bin.start && time < bin.end);
+    const bin = bins[index];
+    const supported = !!bin && range > 0.000001;
+    const level = supported ? (bin.rms - minimum) / range : 0.5;
+    const delta = supported && index > 0 && bins[index - 1].end === bin.start ? (bin.rms - bins[index - 1].rms) / range : 0;
+    const section = sections.find((entry) => entry.start.chartSeconds <= time && entry.end.chartSeconds > time);
+    // A spectral-only section never supplies an upward/downward vote.
+    const sectionRise = section?.reasons.includes("sustained_rms_increase") && delta > 0;
+    const sectionFall = section?.reasons.includes("sustained_rms_decrease") && delta < 0;
+    const intensity = Math.max(0, Math.min(1, level + (delta > 0 ? 0.12 : delta < 0 ? -0.12 : 0) + (sectionRise ? 0.08 : sectionFall ? -0.08 : 0)));
+    const desired = !supported ? 1 : intensity >= 2 / 3 ? 0 : intensity <= 1 / 3 ? 2 : 1;
+    const hand = beat.type.endsWith("_left") ? "left" : "right";
+    // Middle bridges extremes. Rank by measured level/trend, but at the cap
+    // consider every safe tier before accepting a safety-forced longer run.
+    const alternative = desired === 1 ? (delta > 0 || (delta === 0 && level >= 0.5) ? 0 : 2) : 1;
+    const choices = [...new Set([desired, 1, alternative, ...(desired === 1 && supported ? [2 - alternative] : []), ...(supported && run >= 4 ? [0, 2] : [])])];
+    const candidates = choices.filter((row) => Math.abs(row - previous) <= 1 && (byHand[hand] === undefined || Math.abs(row - byHand[hand]) <= 1) &&
+      (neighbors.get(beat) ?? []).every((neighbor) => Math.abs(row - Math.floor(Number((/** @type {DataRecord} */ (neighbor.spatialTarget)).targetCell) / 4)) <= 1))
+      .map((row) => ({ row, target: safeTarget(beat, row) })).filter((entry) => entry.target !== null);
+    const capped = supported && run >= 4 ? candidates.filter((entry) => entry.row !== previous) : [];
+    const chosen = capped[0] ?? candidates[0];
+    if (chosen) {
+      beat.spatialTarget = chosen.target;
+      const entry = emitted.get(beat.eventId);
+      if (entry) entry.target = cloneData(chosen.target);
+    }
+    const row = Math.floor(Number((/** @type {DataRecord} */ (beat.spatialTarget)).targetCell) / 4);
+    run = row === previous ? run + 1 : 1;
+    previous = row; byHand[hand] = row;
+  }
 }
 
 /** ShadowBoxr's guard share on Back 2 Back is 12%. */

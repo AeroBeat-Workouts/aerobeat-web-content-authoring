@@ -9,6 +9,7 @@ import { semanticParityHash } from "./parity.js";
 import { validateAuthoredPackage } from "./validator.js";
 import { verifySourceNotePalette } from "./note-palette.js";
 import { verifyBeatSaberSpawnTiming } from "./spawn-timing.js";
+import { normalizeImportMusicalKnees } from "./import-musical-knees.js";
 
 export const authoringWorkerProtocolVersion = 2;
 
@@ -120,7 +121,7 @@ function narrowRequest(request) {
   let selectedSpawnTiming; try { selectedSpawnTiming=verifyBeatSaberSpawnTiming(selected.spawnTiming); } catch { throw workerError("worker_request_invalid","Worker source spawn timing is invalid"); }
   if(selectedSpawnTiming.bpm!==manifest.bpm||selectedSpawnTiming.noteJumpMovementSpeed!==selected.noteJumpMovementSpeed||selectedSpawnTiming.noteJumpStartBeatOffset!==selected.noteJumpStartBeatOffset)throw workerError("worker_request_invalid","Worker source spawn timing does not match selected difficulty");
   const requiredOptions = ["difficulty", "songToken", "songName", "bpm", "noteJumpMovementSpeed", "noteJumpStartBeatOffset", "spawnTiming", "sourceProvider", "sourceId", "sourceVersionHash", "sourceInfoFormat", "sourceInfoVersion", "sourceInfoHash", "sourceDifficultyPath", "sourceBeatmapFormat", "sourceBeatmapVersion", "sourceDifficultyHash", "notePalette", "audioPath", "audioContentHash", "modifiers"];
-  if (!hasOnlyDataKeys(record.options, requiredOptions, ["presentationSuggestion","converterProfile","converterSettings"]) || !requiredOptions.every((key) => Object.hasOwn(/** @type {object} */ (record.options), key))) throw workerError("worker_request_invalid", "Worker conversion options are invalid");
+  if (!hasOnlyDataKeys(record.options, requiredOptions, ["presentationSuggestion","converterProfile","converterSettings","musicalKnees"]) || !requiredOptions.every((key) => Object.hasOwn(/** @type {object} */ (record.options), key))) throw workerError("worker_request_invalid", "Worker conversion options are invalid");
   const conversionOptions = /** @type {Record<string, unknown>} */ (record.options);
   for (const field of ["difficulty","songToken","songName","sourceProvider","sourceId","sourceVersionHash","sourceInfoFormat","sourceInfoHash","sourceDifficultyPath","sourceBeatmapFormat","audioPath"]) if (!boundedString(conversionOptions[field],1024)) throw workerError("worker_request_invalid", "Worker conversion text is invalid");
   if (conversionOptions.sourceInfoVersion!==null&&!semanticVersion(conversionOptions.sourceInfoVersion) || conversionOptions.sourceBeatmapVersion!==null&&!semanticVersion(conversionOptions.sourceBeatmapVersion) || typeof conversionOptions.bpm !== "number" || !Number.isFinite(conversionOptions.bpm) || conversionOptions.bpm <= 0 || typeof conversionOptions.noteJumpMovementSpeed!=="number"||!Number.isFinite(conversionOptions.noteJumpMovementSpeed)||conversionOptions.noteJumpMovementSpeed<=0||typeof conversionOptions.noteJumpStartBeatOffset!=="number"||!Number.isFinite(conversionOptions.noteJumpStartBeatOffset)||!validHash(conversionOptions.sourceInfoHash) || !validHash(conversionOptions.sourceDifficultyHash) || !optionalHash(conversionOptions.audioContentHash)) throw workerError("worker_request_invalid", "Worker conversion values are invalid");
@@ -133,8 +134,9 @@ function narrowRequest(request) {
   if (Object.hasOwn(conversionOptions, "presentationSuggestion")) { if (!isPlainRecord(conversionOptions.presentationSuggestion)) throw workerError("worker_request_invalid", "Worker presentation suggestion is invalid"); let encoded; try { encoded=canonicalJson(conversionOptions.presentationSuggestion); } catch { throw workerError("worker_request_invalid", "Worker presentation suggestion must contain plain data"); } if(new TextEncoder().encode(encoded).byteLength>64*1024)throw workerError("worker_request_invalid","Worker presentation suggestion exceeds the size limit"); }
   if (Object.hasOwn(conversionOptions, "converterProfile") && !converterProfileShape(conversionOptions.converterProfile)) throw workerError("worker_request_invalid", "Worker converter profile shape is invalid");
   if (Object.hasOwn(conversionOptions, "converterSettings") && !converterSettingsShape(conversionOptions.converterSettings)) throw workerError("worker_request_invalid", "Worker converter settings are invalid");
+  const musicalKnees = Object.hasOwn(conversionOptions, "musicalKnees") ? normalizeImportMusicalKnees(conversionOptions.musicalKnees) : undefined;
   const format = /** @type {BeatMapFormat} */ (selected.beatMapFormat);
-  return { jobId: /** @type {string} */ (record.jobId), difficultyBytes: Uint8Array.from(record.difficultyBytes), format, options: /** @type {WorkerConversionOptions} */ (cloneData(conversionOptions)) };
+  return { jobId: /** @type {string} */ (record.jobId), difficultyBytes: Uint8Array.from(record.difficultyBytes), format, options: /** @type {WorkerConversionOptions} */ ({ .../** @type {Record<string, unknown>} */ (cloneData(conversionOptions)), ...(musicalKnees ? { musicalKnees } : {}) }) };
 }
 
 /** @param {unknown} value */
