@@ -274,6 +274,38 @@ reservations for a real package and explicit late-judgement duration.
 cue JSON, rejects any omitted unsafe cue, and checks all five events and finish12.
 No synthetic chart/analysis or media asset is committed as a review substitute.
 
+### Opt-in mixed-angle annotations (v4)
+
+`musicalVariantAnnotationsV4Schema` is exported from the root and the existing
+`/musical-variant-annotations` subpath. The existing annotation and package-binding
+validators accept explicit `schemaVersion:4, plannerVersion:"4.0.0"`. V1–v3 schemas,
+planners, defaults, rejection rules and absent-sidecar export bytes remain unchanged.
+No new planner is provided: the producer constructs the real plan using existing
+canonical timing/edit helpers, then calls these validators and exporters.
+
+V4 retains the v3 closed root, required `stanceActions` and optional strict
+`kneePlans`. Policy contains **only** `recoveryMs`, `maximumShiftMs`,
+`minimumSpacingMs`, `beatStep` (no `cueLeadMs`). Canonical plans are exactly
+`[lane-turns]` or `[mixed,lane-turns]`. Mixed requires its existing
+`cueDurationMs` scalar; every Mixed cut must match it. Lane-turns contains only
+`variant`, `initialState`, `transitions` and forbids that scalar. Each cut retains
+exactly the existing seven fields; its own positive cut-minus-cue interval is the
+warning duration. Clock/heading states must agree, start/finish at12 and move only
+by shortest signed ±30/60/90 degrees. Empty means forward. No multiple-of12 cut
+count is required. Nonempty routes finish strictly before the endpoint.
+
+Existing activity, recovery, spacing, concurrent-global, knee and stance guards
+remain enforced, including canonical authored cut/stance beat mapping at package
+binding. Export/inspect/import, memory/IndexedDB storage and generated-audio
+rebinding use the same APIs and metadata-v2 container; strict v6 packages and chart
+bytes/hashes are unchanged. Consumers must pin the paired v4-capable content
+reader. No runtime translation, default activation or gameplay acceptance is implied.
+
+Focused source checks: `node scripts/validate-mixed-angle-v4.js` and
+`node scripts/validate-musical-variant-export.js` (includes memory and fake-IndexedDB
+reopen). The paired content `test:musical` covers actual library byte transport and
+frozen getter/reload, not installed gameplay or physical comfort.
+
 ## Validation
 
 ```bash

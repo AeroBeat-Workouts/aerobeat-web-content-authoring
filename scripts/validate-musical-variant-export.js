@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 import { bakeMusicalVariantPlan, canonicalJson, convertDifficulty, deriveBeatSaberSpawnTiming, exportAuthoredPackage, inspectAuthoredPackageExport, validateAuthoredPackage } from "@aerobeat/web-content-authoring";
 import { validateMusicalVariantPackageBinding } from "@aerobeat/web-content-authoring/musical-variant-annotations";
 import { exportConvertedPackages } from "../src/generated-assembly.js";
+import { createAeroWebContentAuthoringService, createIndexedDbPersistenceAdapter, createMemoryPersistenceAdapter } from "../src/index.js";
+import { indexedDB } from "fake-indexeddb";
 
 // Use the real v6 conversion route, as in validate-flow-colliders-contract.js.
 const sourceHash = `sha256:${"7".repeat(64)}`;
@@ -65,6 +67,42 @@ assert.deepEqual(selectedMetadata, { ...legacyMetadata, version: 2, musicalVaria
 assert.deepEqual(Object.keys(selectedMetadata).sort(), ["schema", "version", "packageHash", "package", "assets", "musicalVariants"].sort());
 assert.equal((await inspectAuthoredPackageExport(selected.bytes)).version, 2);
 assert.deepEqual(selected.bytes, (await exportAuthoredPackage({ ...record, musicalVariants })).bytes);
+
+// Opt-in v4 uses exactly the same export/inspection/storage boundaries.
+const { cueLeadMs: omittedV4Lead, ...v4Policy } = policy;
+const v4 = { ...musicalVariants, schemaVersion: 4, plannerVersion: "4.0.0", policy: v4Policy, stanceActions: [],
+  plans: [{ variant: "lane-turns", initialState: { clockPosition: 12, headingDegrees: 0 }, transitions: [3, 12].map((clockPosition, index) => ({
+    id: `lane-turns:authored:v4-${index}`, sourceCandidateId: `v4-${index}`, sourceCandidateKind: "authored", cueTimeMs: 10000 + index * 3000 - (index + 1) * 100,
+    cutTimeMs: 10000 + index * 3000, authoredBeat: 20 + index * 6, state: { clockPosition, headingDegrees: clockPosition === 12 ? 0 : clockPosition * 30 }
+  })) }] };
+const v4Export = await exportAuthoredPackage({ ...record, musicalVariants: v4 });
+assert.equal((await inspectAuthoredPackageExport(v4Export.bytes)).version, 2);
+assert.deepEqual(metadata(v4Export.bytes).musicalVariants, v4);
+assert.equal(metadata(v4Export.bytes).packageHash, metadata(plain.bytes).packageHash, "sidecar version does not change chart/package hash");
+for (const kind of ["memory", "fake-indexeddb"]) {
+  const databaseName = `mixed-angle-v4-${kind}-${Date.now()}`;
+  const adapter = () => kind === "memory" ? createMemoryPersistenceAdapter() : createIndexedDbPersistenceAdapter({ indexedDB, databaseName });
+  let service = createAeroWebContentAuthoringService({ persistence: adapter() });
+  try {
+    const imported = await service.importPackage(v4Export.bytes);
+    const handle = imported.defaultPackage.handle;
+    if (kind === "fake-indexeddb") {
+      service.destroy();
+      service = createAeroWebContentAuthoringService({ persistence: adapter() });
+    }
+    const loaded = await service.loadPackage(handle);
+    assert.deepEqual(loaded.musicalVariants, v4, `${kind} retains exact v4 data after reopen`);
+    assert.deepEqual((await service.exportPackage(handle)).bytes, v4Export.bytes);
+  } finally { service.destroy(); }
+}
+for (const bad of [
+  { ...v4, policy: { ...v4.policy, cueLeadMs: 100 } },
+  { ...v4, schemaVersion: 3, plannerVersion: "3.0.0" },
+  { ...v4, plans: [{ ...v4.plans[0], cueDurationMs: 100 }] }
+]) {
+  await assert.rejects(() => exportAuthoredPackage({ ...record, musicalVariants: bad }));
+  await assert.rejects(() => inspectAuthoredPackageExport(frame({ ...selectedMetadata, musicalVariants: bad }, new Uint8Array([1, 2, 3, 9, 8]))));
+}
 
 // Reject invalid sidecars through both production entry points, not just the helper.
 /** @param {(sidecar: typeof musicalVariants) => void} mutate */
