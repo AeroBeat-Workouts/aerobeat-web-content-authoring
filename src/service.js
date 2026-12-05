@@ -13,10 +13,11 @@ import { createBrowserAuthoringWorkerAdapter, createInlineAuthoringWorkerAdapter
 import { validateAuthoredPackage } from "./validator.js";
 import { createAuthoredNotePalette, flowPaletteReference, verifySourceNotePalette } from "./note-palette.js";
 import { verifyBeatSaberSpawnTiming } from "./spawn-timing.js";
+import { annotateImportedMusicalKnees, normalizeImportMusicalKnees } from "./import-musical-knees.js";
 
 /** @typedef {ReturnType<typeof createMemoryPersistenceAdapter> | ReturnType<typeof createIndexedDbPersistenceAdapter>} PersistenceAdapter */
 /** @typedef {{kind: string, convert: (request: unknown, runtime?: {signal?: AbortSignal, onProgress?: (progress: number, phase: string) => void}) => Promise<unknown>, destroy: () => void}} WorkerAdapter */
-/** @typedef {{difficulty:string,modifiers:string[],sourceProvider?:string,sourceId?:string,sourceVersionHash?:string,replaceCollectionId?:string,expectedAudioContentHash?:string,expectedDifficultyContentHashes?:Record<string,string>,presentationSuggestion?:Record<string,unknown>,converterProfile?:Record<string,unknown>,converterSettings?:Record<string,unknown>,limits?:Record<string,number>,cacheSourceEntries?:boolean,includeAudio?:boolean,signal?:AbortSignal}} NormalizedRequestOptions */
+/** @typedef {{difficulty:string,modifiers:string[],sourceProvider?:string,sourceId?:string,sourceVersionHash?:string,replaceCollectionId?:string,expectedAudioContentHash?:string,expectedDifficultyContentHashes?:Record<string,string>,presentationSuggestion?:Record<string,unknown>,converterProfile?:Record<string,unknown>,converterSettings?:Record<string,unknown>,limits?:Record<string,number>,cacheSourceEntries?:boolean,includeAudio?:boolean,signal?:AbortSignal,musicalKnees?:import("./import-musical-knees.js").ImportMusicalKnees}} NormalizedRequestOptions */
 /**
  * Providers whose collection may be replaced in place: BeatSaver, and `local` for a song
  * imported from a ZIP file whose source is rebuilt from the cache written at import time.
@@ -108,7 +109,7 @@ export function createAeroWebContentAuthoringService(options = {}) {
     /**
      * Convert every exact Standard difficulty sequentially and atomically persist one collection.
      * @param {unknown} acquired
-     * @param {{sourceProvider?: string, sourceId?: string, sourceVersionHash?: string, replaceCollectionId?: string, expectedAudioContentHash?: string, expectedDifficultyContentHashes?: Readonly<Record<string, string>>, modifiers?: readonly string[], presentationSuggestion?: Readonly<Record<string, unknown>>, converterProfile?: Readonly<Record<string, unknown>>, converterSettings?: Readonly<Record<string, unknown>>, cacheSourceEntries?: boolean, includeAudio?: boolean, limits?: Readonly<Record<string, number>>, signal?: AbortSignal}} requestOptions
+     * @param {{musicalKnees?: import("./import-musical-knees.js").ImportMusicalKnees, sourceProvider?: string, sourceId?: string, sourceVersionHash?: string, replaceCollectionId?: string, expectedAudioContentHash?: string, expectedDifficultyContentHashes?: Readonly<Record<string, string>>, modifiers?: readonly string[], presentationSuggestion?: Readonly<Record<string, unknown>>, converterProfile?: Readonly<Record<string, unknown>>, converterSettings?: Readonly<Record<string, unknown>>, cacheSourceEntries?: boolean, includeAudio?: boolean, limits?: Readonly<Record<string, number>>, signal?: AbortSignal}} requestOptions
      */
     async convertAllStandardAndPersist(acquired, requestOptions) {
       assertOpen();
@@ -155,9 +156,10 @@ export function createAeroWebContentAuthoringService(options = {}) {
           if (!trustedValidation.valid || trustedValidation.packageHash !== resultPackageHash || !await workerResultMatchesManifestFinal(resultPackage, manifest, true, converterProfile, resultParityHash, resultSourceHash)) throw authoringError("worker_result_invalid", "Worker batch package failed validation or source/profile binding");
           const packageIdValue = dataProperty(resultPackage, "packageId"); if (typeof packageIdValue !== "string") throw authoringError("worker_result_invalid", "Worker package identity is invalid");
           const key = `${packageIdValue}@${resultPackageHash.slice(7, 19)}`;
-          packageRows.push({ key, package: cloneData(resultPackage), packageHash: resultPackageHash, assets: [], sourceCache: material.sourceCache, createdAtMs: now(), schemaVersion: persistence.schemaVersion, writeToken: jobId, assetRefs: [{ path: prepared.audioPath, contentHash: prepared.audioContentHash }] });
+          const musical = normalizedOptions.musicalKnees ? annotateImportedMusicalKnees(resultPackage, resultPackageHash, normalizedOptions.musicalKnees) : null;
+          packageRows.push({ key, package: cloneData(resultPackage), packageHash: resultPackageHash, assets: [], sourceCache: material.sourceCache, createdAtMs: now(), schemaVersion: persistence.schemaVersion, writeToken: jobId, assetRefs: [{ path: prepared.audioPath, contentHash: prepared.audioContentHash }], ...(musical ? { musicalVariants: musical.annotation } : {}) });
           packageHashes.push(resultPackageHash);
-          resultRows.push({ difficultyId: difficulty, difficultyLabel: difficulty, packageId: packageIdValue, handle: persistenceHandle(persistence.kind, key, packageIdValue, resultPackageHash) });
+          resultRows.push({ difficultyId: difficulty, difficultyLabel: difficulty, packageId: packageIdValue, handle: persistenceHandle(persistence.kind, key, packageIdValue, resultPackageHash), ...(musical ? { musicalKneeDiagnostics: musical.diagnostics } : {}) });
         }
         checkCurrent(generation, abort.signal);
         const profileId = converterProfile ? String(converterProfile.profileId) : "aero.converter.legacy";
@@ -240,9 +242,20 @@ export function createAeroWebContentAuthoringService(options = {}) {
         throw cause;
       } finally { signal?.removeEventListener("abort", externalAbort); }
     },
-    /** Reprocess a stored difficulty from its local source cache; never fetch or reauthor Flow/audio. */
-    async reprocessBoxing(handle, converterSettings) {
+    /** Reprocess a stored difficulty from its local source cache; never fetch or reauthor Flow/audio.
+     * Optional original analysis is freshly baked against the regenerated root;
+     * stored bound annotations must never be copied onto changed charts.
+     * @param {string | Readonly<Record<string,unknown>>} handle @param {unknown} converterSettings
+     * @param {{musicalKnees?:unknown}} [requestOptions]
+     */
+    async reprocessBoxing(handle, converterSettings, requestOptions = {}) {
       assertOpen();
+      if (!isPlainRecord(requestOptions)) throw authoringError("request_invalid", "Reprocess options must be a plain record");
+      for (const key of Reflect.ownKeys(requestOptions)) {
+        const descriptor = Object.getOwnPropertyDescriptor(requestOptions, key);
+        if (key !== "musicalKnees" || !descriptor?.enumerable || !("value" in descriptor)) throw authoringError("request_invalid", "Reprocess options only accept musicalKnees data");
+      }
+      const musicalKnees = requestOptions.musicalKnees == null ? null : normalizeImportMusicalKnees(requestOptions.musicalKnees);
       const record = await requireRecord(handle);
       const existing = record.package;
       const validation = await validateAuthoredPackage(existing);
@@ -296,15 +309,17 @@ export function createAeroWebContentAuthoringService(options = {}) {
       for (const variant of storedVariants) regenerated.push(await regenerate(variant));
       if (regenerated.some((result, index) => result.chart.chartId !== boxingBefore[index].chartId || result.trace.chartId !== existing.conversionTrace.boxing[index].chartId)) throw authoringError("boxing_reprocess_unsupported", "Stored Boxing chart identity is inconsistent");
       const byId = new Map(regenerated.map((result) => [result.chart.chartId, result]));
-      const updated = /** @type {{charts:Record<string,unknown>[],conversionTrace:{boxing:unknown[]},packageId:string}} */ (cloneData(existing));
+      const updated = /** @type {{charts:Record<string,unknown>[],conversionTrace:{boxing:unknown[]},packageId:string,song:Record<string,unknown>}} */ (cloneData(existing));
       updated.charts = updated.charts.map((chart) => chart.mode === "boxing" ? /** @type {Record<string,unknown>} */ (cloneData(byId.get(String(chart.chartId)).chart)) : chart);
       updated.conversionTrace.boxing = regenerated.map((result) => cloneData(result.trace));
       const verified = await validateAuthoredPackage(updated);
       if (!verified.valid || !verified.packageHash) throw authoringError("boxing_reprocess_invalid", "Regenerated Boxing chart failed package validation");
+      const musical = musicalKnees ? annotateImportedMusicalKnees(updated, verified.packageHash, musicalKnees) : null;
       assertOpen();
       // Preserve original package and collection references. This is a private, ephemeral
       // preview for the current song: no persistence mutation or audio duplication.
-      return deepFreeze({ package: updated, packageHash: verified.packageHash });
+      return deepFreeze({ package: updated, packageHash: verified.packageHash,
+        ...(musical ? { musicalVariants: musical.annotation, musicalKneeDiagnostics: musical.diagnostics } : {}) });
     },
     /** @param {string} [jobId] */
     cancel(jobId) { if (active && (!jobId || active.jobId === jobId)) { active.abort.abort(); return true; } return false; },
@@ -464,13 +479,15 @@ function normalizeRequestOptions(value){
 /** @param {unknown} value @returns {Readonly<NormalizedRequestOptions>} */
 function normalizeBatchRequestOptions(value){
   if(!isPlainRecord(value))throw authoringError("request_invalid","Batch authoring options must be a plain record");
-  const allowed=new Set(["sourceProvider","sourceId","sourceVersionHash","replaceCollectionId","expectedAudioContentHash","expectedDifficultyContentHashes","modifiers","presentationSuggestion","converterProfile","converterSettings","cacheSourceEntries","includeAudio","limits","signal"]);
+  const allowed=new Set(["sourceProvider","sourceId","sourceVersionHash","replaceCollectionId","expectedAudioContentHash","expectedDifficultyContentHashes","modifiers","presentationSuggestion","converterProfile","converterSettings","cacheSourceEntries","includeAudio","limits","signal","musicalKnees"]);
   /** @type {Record<string, unknown>} */ const narrowed={difficulty:"Easy"};
   for(const key of Reflect.ownKeys(value)){if(typeof key!=="string"||!allowed.has(key))throw authoringError("request_invalid","Batch authoring options contain an unknown field");const descriptor=Object.getOwnPropertyDescriptor(value,key);if(!descriptor||!("value" in descriptor)||!descriptor.enumerable||descriptor.value===undefined)throw authoringError("request_invalid","Batch authoring options must contain enumerable data properties");narrowed[key]=descriptor.value;}
   const replacement=narrowed.replaceCollectionId===undefined?undefined:collectionKey(narrowed.replaceCollectionId);
   delete narrowed.replaceCollectionId;
+  const musicalKnees=narrowed.musicalKnees===undefined?undefined:normalizeImportMusicalKnees(narrowed.musicalKnees);
+  delete narrowed.musicalKnees;
   const normalized=normalizeRequestOptions(narrowed);
-  return replacement===undefined?normalized:Object.freeze({...normalized,replaceCollectionId:replacement});
+  return Object.freeze({...normalized,...(replacement===undefined?{}:{replaceCollectionId:replacement}),...(musicalKnees===undefined?{}:{musicalKnees})});
 }
 /** @param {Record<string, unknown>} record @param {string} key */
 function dataProperty(record,key){const descriptor=Object.getOwnPropertyDescriptor(record,key);return descriptor&&"value" in descriptor&&descriptor.enumerable?descriptor.value:undefined;}

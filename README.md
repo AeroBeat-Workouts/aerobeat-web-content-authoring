@@ -304,6 +304,108 @@ Real archives and audio are local test inputs and are never committed. `npm run 
 
 Optional converter profiles use exact `aerobeat/prototype_profile` v1 records in class `converter_regeneration`. The profile hash covers schema/version/profile ID/profile version/class plus bounded integer `guardRelocationRadius` and `reachAllowanceSubcells` settings. `guardRelocationRadius` is the maximum 8×6-subgrid Manhattan displacement permitted independently from each hand's source guard cell center to its generated guard cell center; the existing deterministic guard-pair tie-break remains unchanged. `reachAllowanceSubcells` is added to the fixed difficulty reach-subcells-per-beat rate, never multiplied. Both values are bounded 0..8. The main thread verifies the profile before dispatch, the Worker independently verifies the same source record, and regenerated packages bind it into source provenance, top conversion trace, every Boxing chart, every Boxing trace, package hash, and semantic identity. Flow traces never carry Boxing converter-profile fields; validation rejects profile fields that silently appear there. Before persistence the main thread recomputes the full semantic projection and independently compares every provenance location to the requested normalized profile. `aero.converter.canonical` and `aero.converter.prototype-reach` remain experimental; selecting one outside conversion never rewrites existing content, so applied truth requires package provenance carrying the selected profile hash. Omitting a profile is backward compatibility only: it bypasses the relocation-radius gate entirely and preserves the legacy unrestricted guard search rather than using a numeric sentinel.
 
+## Optional knees on normal browser imports
+
+`convertAllStandardAndPersist(source, { ...options, musicalKnees })` now accepts
+metadata for the **exact original audio** being imported. `musicalKnees` has only
+`audioContentHash` (prefixed SHA256), `sourceVersionHash` (exact BeatSaver version),
+`analysis` (existing bsgen v1/algorithm1.0.0 original unshifted analysis),
+`durations` (`prepareMs`, `holdMs`, `descentMs`, `recoveryMs`) and
+`lateJudgementMs`. Optional `sourceBinding` has only `difficulty`,
+`sourceInfoHash`, and `sourceDifficultyHash`; it limits annotation to that exact
+Standard chart source. Other difficulties remain ordinary. This is a batch
+request option, not a new song-package or v1 export field. No analysis or cues
+are generated from chart gaps.
+
+The service independently checks the acquired audio hash and version against
+this metadata. It retains every ordinary chart/hash. After normal validation,
+each difficulty independently reserves **all its charts'** complete spans from
+visible approach through late judgement, including sustained notes and
+whole-body activity. It calls the existing musical knee planner for left,
+both and right hands, validates the closed schema2/package/chart/hash binding,
+and includes the annotations in the same atomic collection write. The
+schema-required mixed plan is inert (no transitions); it does not switch modes.
+Omission leaves the original package/export behavior unchanged.
+
+The result's package entries include `musicalKneeDiagnostics`: accepted counts
+and each omitted actual drop's reason, conflicting activity count and chart IDs.
+These diagnostics are not extra fields in the closed annotation schema. Zero
+safe cues is a valid result, not permission to shorten reservations or fabricate
+beats. Existing persisted load/export/import preserve the annotations.
+
+`node scripts/validate-real-import-musical-knees.js` uses the existing local
+15e09 original ZIP and its retained original analysis; override their paths with
+`AEROBEAT_KNEE_REAL_ZIP` and `AEROBEAT_KNEE_REAL_ANALYSIS`. It does not download or
+publish music. Actual December4 result: every difficulty's left/both/right plans
+has zero safe cues because all three real drop windows overlap ordinary chart
+activity. Ordinary package hashes remain identical; mismatched audio/version
+fail before persistence. Actual normal content load/reload and Flow/Boxing
+selection are checked separately from browser or scored-controller acceptance.
+
+The audio-analysis owner confirms 15e09 is an intentional zero-cue case. Do not
+remove ordinary notes, relax reservations or force this song positive. Positive
+real-song acceptance uses the owner-supplied original 6b55 Hard analysis instead.
+
+`node scripts/validate-real-positive-import-musical-knees.js` exercises actual
+6b55 ZIP acquisition and the assembly metadata lookup before normal batch
+conversion. All original chart/package hashes stay identical to the plain-import
+baseline. Hard has one safely accepted cue per left/both/right alternative at
+exactly68s (full64.8–68.8s window), and the normal Flow and Boxing streams each
+retain all ordinary events plus that knee. Strict binding, atomic store,
+export/reimport and content reload pass. The actual current planning bound is
+259000ms. Other difficulties receive no Hard-specific annotations. Wrong actual
+Info/Hard hashes reject before persistence.
+
+The vendor computes source hash `e855d1a7b17904322aa3ebaf3bb002421bce568a` from this
+retained archive. The test explicitly does not claim live published-version
+lookup; normal browser acquisition must resolve that and match its computed
+source. The source-version value in the old backend summary (`f3bb3036...`) is
+an archive SHA256 prefix, not a BeatSaver version. It is not copied into metadata
+or package bindings. Every annotation binds the newly converted actual root,
+not the old generated package hash. There are no generated globals in normal
+raw import; no mixed/global engine behavior was added.
+
+### Knees during cached selection and lane changes
+
+Normal library selection regenerates cached Boxing charts, even when the
+selected mode is Flow. Changed settings produce a new package hash, so the
+previously stored annotation cannot safely be reused. Call
+`reprocessBoxing(handle, converterSettings, { musicalKnees })` with the same
+validated original-analysis metadata used at import. The service reuses the
+existing knee baker against every regenerated chart's full hand reservations
+and returns fresh `musicalVariants` plus diagnostics, bound to the actual new
+root. It does not persist the preview, duplicate audio, retime cues or copy the
+old annotation. Conservative reservations can legitimately produce zero cues.
+
+Omitting the third argument (or its metadata) preserves the ordinary two-field
+`{ package, packageHash }` return. The normal assembly caller must explicitly
+supply supported-song metadata and forward the whole result to the content SDK.
+Missing or rejected annotations still trigger the SDK's existing clear control;
+never suppress that control or bypass cached regeneration to retain old knees.
+
+`node scripts/validate-real-cached-knee-reprocess.js` covers actual cached 6b55
+and all five 15e09 difficulties through persisted-source metadata rehydration,
+regeneration, SDK replacement, and Flow/Boxing VR composition. Rehydration uses
+the normal assembly helper and the same two packaged analysis files, without
+an acquired ZIP wrapper, new cache or stored-analysis field. It reproduces the
+old missing-handoff failure before checking the corrected path. Real changed settings must change every tested
+root; fresh 6b55 plans retain one68s cue per hand alternative, while every 15e09
+plan remains zero. Stricter reservations suppress the positive cue honestly.
+Old bindings reject and clear, wrong source/audio metadata rejects, and ordinary
+Flow/audio/persisted collections stay unchanged. The SDK alias is the exact clean
+commit/tree used by the real build, not main or a mock consumer. These are local
+source integration results, not browser or physical-controller acceptance.
+
+This producer combines the canonical service seam with the existing Mixed
+`7bf1625d` annotations, planner, public exports and schema3 stance transport.
+Those existing paths remain unchanged. The import and regeneration helper
+creates a fresh schema2 knee sidecar with an **inert Mixed plan**. It does not
+preserve or rebake a global Mixed, heading or stance schedule across changed
+package hashes. Callers own any separate fresh-analysis handoff; copying an old
+global schedule onto a new root is not supported. Both ordinary assembly cached
+call sites must supply metadata and forward the whole regenerated result.
+No duplicate planner, metadata merge or broad engine upgrade is added.
+
 ## License
 
 The code is [MIT](LICENSE), Copyright (c) 2026 Gambit Games LLC.
