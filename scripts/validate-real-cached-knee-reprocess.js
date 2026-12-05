@@ -14,6 +14,10 @@ const root = "/home/derrick/.dsh/projects/aerobeat";
 // alias supplies them; main/other SDK versions are deliberately not used.
 const contentPath = `${root}/.knee-real-store-content-c19/src/index.js`;
 const { createAeroContentRuntime, composeKneeTimedActions } = await import(contentPath);
+const metadataProviderPath = `${root}/.vr-height-dec3/src/import-knee-analysis.js`;
+const { storedKneeAnalysis } = await import(metadataProviderPath);
+// Transport only: serve the exact packaged metadata bytes locally, no network.
+const metadataFetch = /** @type {typeof globalThis.fetch} */ (async (url) => new Response(new Uint8Array(readFileSync(new URL(String(url)))), { headers: { "content-type": "application/json" } }));
 const vendor = createAeroBeatSaverVendorService();
 const evidence = [];
 for (const id of ["6b55", "15e09"]) {
@@ -35,11 +39,14 @@ for (const id of ["6b55", "15e09"]) {
   for (const entry of entries) {
     const stored = await service.loadPackage(entry.handle);
     const originalHash = `sha256:${stored.handle.packageHash.value}`;
+    const rehydrated = await storedKneeAnalysis(stored.package, { fetch: metadataFetch });
+    assert.ok(rehydrated, "supported actual persisted source must reload original metadata without an acquired ZIP wrapper");
+    assert.deepEqual(normalizeImportMusicalKnees(rehydrated), input, "rehydration must retain the actual original version/audio/source binding and unchanged analysis");
     const settings = { uppercutOppositeLane: true, anyOppositeLane: true, guardSpacing: 0.25 };
     // This old two-argument return reproduces the missing-handoff condition.
     const ordinary = await service.reprocessBoxing(entry.handle, settings);
     assert.deepEqual(Object.keys(ordinary).sort(), ["package", "packageHash"], "no metadata keeps the original ordinary contract");
-    const fresh = await service.reprocessBoxing(entry.handle, settings, { musicalKnees: input });
+    const fresh = await service.reprocessBoxing(entry.handle, settings, { musicalKnees: rehydrated });
     assert.deepEqual(fresh.package, ordinary.package, "adding annotations must not change regenerated ordinary targets");
     assert.equal(fresh.packageHash, ordinary.packageHash);
     assert.notEqual(fresh.packageHash, originalHash, "real changed settings must exercise a new package root");
@@ -86,7 +93,7 @@ for (const id of ["6b55", "15e09"]) {
     if (id === "6b55") {
       // Same real analysis/root, STRICTER reservations. Reusing compiled old cues
       // would incorrectly leave the positive cue here instead of a genuine zero.
-      const conservative = await service.reprocessBoxing(entry.handle, settings, { musicalKnees: { ...input, lateJudgementMs: 60000 } });
+      const conservative = await service.reprocessBoxing(entry.handle, settings, { musicalKnees: { ...rehydrated, lateJudgementMs: 60000 } });
       const plans = /** @type {{kneePlans:{cues:unknown[]}[]}} */ (conservative.musicalVariants);
       assert.ok(plans.kneePlans.every((plan) => plan.cues.length === 0), "unsafe full reservation must honestly suppress every cue");
       validateMusicalVariantPackageBinding(conservative.musicalVariants, conservative.package, conservative.packageHash);

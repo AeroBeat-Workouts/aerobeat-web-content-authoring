@@ -306,9 +306,11 @@ Missing or rejected annotations still trigger the SDK's existing clear control;
 never suppress that control or bypass cached regeneration to retain old knees.
 
 `node scripts/validate-real-cached-knee-reprocess.js` covers actual cached 6b55
-and all five 15e09 difficulties through regeneration, SDK replacement, and
-Flow/Boxing VR composition. It reproduces the old missing-handoff failure before
-checking the corrected path. Real changed settings must change every tested
+and all five 15e09 difficulties through persisted-source metadata rehydration,
+regeneration, SDK replacement, and Flow/Boxing VR composition. Rehydration uses
+the normal assembly helper and the same two packaged analysis files, without
+an acquired ZIP wrapper, new cache or stored-analysis field. It reproduces the
+old missing-handoff failure before checking the corrected path. Real changed settings must change every tested
 root; fresh 6b55 plans retain one68s cue per hand alternative, while every 15e09
 plan remains zero. Stricter reservations suppress the positive cue honestly.
 Old bindings reject and clear, wrong source/audio metadata rejects, and ordinary
