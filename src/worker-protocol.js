@@ -23,7 +23,7 @@ export const authoringWorkerProtocolVersion = 2;
  * @param {{signal?: AbortSignal, onProgress?: (progress: number, phase: string) => void}} [runtime]
  */
 export async function executeWorkerConversion(request, runtime = {}) {
-  if (isPlainRecord(request) && request.kind === "reprocess-boxing") {
+  if (isPlainRecord(request) && Object.getOwnPropertyDescriptor(request, "kind")?.value === "reprocess-boxing") {
     const preview = narrowReprocessRequest(request);
     checkAbort(runtime.signal);
     const result = await reprocessStoredBoxing(preview.package, preview.packageHash, preview.difficultyBytes, preview.converterSettings);
@@ -73,7 +73,7 @@ export function createBrowserAuthoringWorkerAdapter(options = {}) {
     convert(request, runtime = {}) {
       if (destroyed) return Promise.reject(workerError("worker_destroyed", "Worker adapter is destroyed"));
       let expectedJobId = "";
-      try { expectedJobId = isPlainRecord(request) && request.kind === "reprocess-boxing" ? narrowReprocessRequest(request).jobId : narrowRequest(request).jobId; } catch (error) { return Promise.reject(error); }
+      try { expectedJobId = isPlainRecord(request) && Object.getOwnPropertyDescriptor(request, "kind")?.value === "reprocess-boxing" ? narrowReprocessRequest(request).jobId : narrowRequest(request).jobId; } catch (error) { return Promise.reject(error); }
       // A device that drops the worker (memory pressure, backgrounded tab) killed the whole
       // import even though a fresh worker converts the same request. Crash once, retry once.
       const attempt = (retryAllowed) => new Promise((resolve, reject) => {
@@ -86,7 +86,7 @@ export function createBrowserAuthoringWorkerAdapter(options = {}) {
         cancelActive.add(cancel);
         runtime.signal?.addEventListener("abort", abort, { once: true });
         worker.onmessage = (event) => {
-          const message = narrowWorkerMessage(event.data, expectedJobId, isPlainRecord(request) && request.kind === "reprocess-boxing");
+          const message = narrowWorkerMessage(event.data, expectedJobId, isPlainRecord(request) && Object.getOwnPropertyDescriptor(request, "kind")?.value === "reprocess-boxing");
           if (!message) { finish(reject, workerError("worker_protocol_invalid", "Worker returned an invalid or mismatched message")); return; }
           if (message.kind === "progress") safeProgress(runtime.onProgress, Number(message.progress), String(message.phase));
           else if (message.kind === "result") finish(resolve, message.result);
@@ -99,7 +99,7 @@ export function createBrowserAuthoringWorkerAdapter(options = {}) {
           finish(reject, error);
         };
         let clone;
-        try { clone = isPlainRecord(request) && request.kind === "reprocess-boxing" ? { ...request, difficultyBytes: request.difficultyBytes instanceof Uint8Array ? Uint8Array.from(request.difficultyBytes) : null } : cloneData(request); } catch (cause) { finish(reject, workerError("worker_request_invalid", diagnostic("Worker request could not be cloned", cause))); return; }
+        try { clone = isPlainRecord(request) && Object.getOwnPropertyDescriptor(request, "kind")?.value === "reprocess-boxing" ? { ...request, difficultyBytes: request.difficultyBytes instanceof Uint8Array ? Uint8Array.from(request.difficultyBytes) : null } : cloneData(request); } catch (cause) { finish(reject, workerError("worker_request_invalid", diagnostic("Worker request could not be cloned", cause))); return; }
         const bytes = isPlainRecord(clone) && clone.difficultyBytes instanceof Uint8Array ? clone.difficultyBytes : null;
         try { worker.postMessage(clone, bytes ? [bytes.buffer] : []); } catch (cause) { finish(reject, workerError("worker_failed", diagnostic("Worker request could not be posted", cause))); return; }
         if (runtime.signal?.aborted) abort();

@@ -1,7 +1,7 @@
 // @ts-check
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
-import { canonicalJson, createAeroWebContentAuthoringService, createInlineAuthoringWorkerAdapter, createMemoryPersistenceAdapter, prefixedSha256, prototypeReachConverterProfile } from "../src/index.js";
+import { canonicalJson, createAeroWebContentAuthoringService, createBrowserAuthoringWorkerAdapter, createInlineAuthoringWorkerAdapter, createMemoryPersistenceAdapter, prefixedSha256, prototypeReachConverterProfile } from "../src/index.js";
 import { validateAuthoredPackage, validateBoxingPreviewPackage } from "../src/validator.js";
 
 // Five-minute full chart, not a two-note identity oracle. All three stored shapes,
@@ -14,6 +14,13 @@ const source = {
   readEntry(path) { return Uint8Array.from(entries.get(path.toLowerCase())); }
 };
 const honest = createInlineAuthoringWorkerAdapter();
+let getterReads = 0;
+const accessorRequest = Object.defineProperty({}, "kind", { enumerable: true, get() { getterReads++; return "reprocess-boxing"; } });
+const browserAdapter = createBrowserAuthoringWorkerAdapter({ workerFactory() { throw new Error("invalid requests must not create a Worker"); } });
+await assert.rejects(() => honest.convert(accessorRequest), { code: "worker_request_invalid" });
+await assert.rejects(() => browserAdapter.convert(accessorRequest), { code: "worker_request_invalid" });
+assert.equal(getterReads, 0, "operation dispatch must not invoke accessor hooks before strict narrowing");
+browserAdapter.destroy();
 const operations = [];
 const persistence = createMemoryPersistenceAdapter();
 const service = createAeroWebContentAuthoringService({ persistence, worker: {
