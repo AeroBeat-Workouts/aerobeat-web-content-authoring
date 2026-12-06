@@ -1,0 +1,24 @@
+2026-12-06T00:56:27-05:00
+MainPID=2933145
+ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/boxing-qa-658fe31b-r2.service
+EffectiveCPUs=8-15
+AllowedCPUs=8-15
+MemoryMax=8589934592
+MemorySwapMax=0
+CPUAffinity=8-15
+Dec 06 00:56:16 dgx-spark-c systemd[2133176]: Started boxing-qa-658fe31b-r2.service - /home/derrick/aerobeat-menu-int/node/bin/node /tmp/boxing-qa-658fe31b/remote-run.cjs /tmp/boxing-qa-658fe31b.
+Dec 06 00:56:16 dgx-spark-c node[2933145]: UNIT_READY 2933145
+Pid:	2933145
+Cpus_allowed_list:	8-15
+Pid:	2933146
+Cpus_allowed_list:	8-15
+Pid:	2933147
+Cpus_allowed_list:	8-15
+Pid:	2933148
+Cpus_allowed_list:	8-15
+Pid:	2933149
+Cpus_allowed_list:	8-15
+Pid:	2933150
+Cpus_allowed_list:	8-15
+Pid:	2933151
+Cpus_allowed_list:	8-15

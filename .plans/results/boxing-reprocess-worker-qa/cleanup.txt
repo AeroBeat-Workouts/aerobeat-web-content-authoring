@@ -1,0 +1,20 @@
+2026-12-06T00:57:45-05:00
+MainPID=0
+LoadState=not-found
+ActiveState=inactive
+MainPID=0
+LoadState=not-found
+ActiveState=inactive
+2934722 2934721 bash -c set -e; systemctl --user stop boxing-qa-658fe31b boxing-qa-658fe31b-r2; systemctl --user reset-failed boxing-qa-658fe31b boxing-qa-658fe31b-r2; date -Is; for U in boxing-qa-658fe31b boxing-qa-658fe31b-r2; do systemctl --user show "$U" -p MainPID -p ActiveState -p LoadState; done; ps -eo pid,ppid,args | sed -n "/chrom\|boxing-qa-658fe31b\|ssh.*-[LR]/p"; ls -la /tmp/boxing-qa-658fe31b/profile-tmp /tmp/boxing-qa-658fe31b/profile-r2; rm -rf /tmp/boxing-qa-658fe31b; test ! -e /tmp/boxing-qa-658fe31b; echo OWNED_MIRROR_AND_PROFILES_ABSENT; echo NO_TUNNEL_CREATED
+2934729 2934722 sed -n /chrom\|boxing-qa-658fe31b\|ssh.*-[LR]/p
+/tmp/boxing-qa-658fe31b/profile-r2:
+total 8
+drwxrwxr-x  2 derrick derrick 4096 Dec  6 00:56 .
+drwx------ 13 derrick derrick 4096 Dec  6 00:56 ..
+
+/tmp/boxing-qa-658fe31b/profile-tmp:
+total 8
+drwx------  2 derrick derrick 4096 Dec  6 00:53 .
+drwx------ 13 derrick derrick 4096 Dec  6 00:56 ..
+OWNED_MIRROR_AND_PROFILES_ABSENT
+NO_TUNNEL_CREATED

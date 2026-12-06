@@ -1,0 +1,369 @@
+pid 2933145's current affinity list: 8-15
+pid 2933145's new affinity list: 8-15
+pid 2933146's current affinity list: 8-15
+pid 2933146's new affinity list: 8-15
+pid 2933147's current affinity list: 8-15
+pid 2933147's new affinity list: 8-15
+pid 2933148's current affinity list: 8-15
+pid 2933148's new affinity list: 8-15
+pid 2933149's current affinity list: 8-15
+pid 2933149's new affinity list: 8-15
+pid 2933150's current affinity list: 8-15
+pid 2933150's new affinity list: 8-15
+pid 2933151's current affinity list: 8-15
+pid 2933151's new affinity list: 8-15
+pid 2933537's current affinity list: 8-15
+pid 2933537's new affinity list: 8-15
+pid 2933538's current affinity list: 8-15
+pid 2933538's new affinity list: 8-15
+pid 2933539's current affinity list: 8-15
+pid 2933539's new affinity list: 8-15
+pid 2933540's current affinity list: 8-15
+pid 2933540's new affinity list: 8-15
+pid 2933541's current affinity list: 8-15
+pid 2933541's new affinity list: 8-15
+pid 2933547's current affinity list: 8-15
+pid 2933547's new affinity list: 8-15
+pid 2933550's current affinity list: 8-15
+pid 2933550's new affinity list: 8-15
+pid 2933551's current affinity list: 8-15
+pid 2933551's new affinity list: 8-15
+pid 2933552's current affinity list: 8-15
+pid 2933552's new affinity list: 8-15
+pid 2933553's current affinity list: 8-15
+pid 2933553's new affinity list: 8-15
+pid 2933554's current affinity list: 8-15
+pid 2933554's new affinity list: 8-15
+pid 2933555's current affinity list: 8-15
+pid 2933555's new affinity list: 8-15
+pid 2933556's current affinity list: 8-15
+pid 2933556's new affinity list: 8-15
+pid 2933557's current affinity list: 8-15
+pid 2933557's new affinity list: 8-15
+pid 2933558's current affinity list: 8-15
+pid 2933558's new affinity list: 8-15
+pid 2933559's current affinity list: 8-15
+pid 2933559's new affinity list: 8-15
+pid 2933560's current affinity list: 8-15
+pid 2933560's new affinity list: 8-15
+pid 2933561's current affinity list: 8-15
+pid 2933561's new affinity list: 8-15
+pid 2933562's current affinity list: 8-15
+pid 2933562's new affinity list: 8-15
+pid 2933563's current affinity list: 8-15
+pid 2933563's new affinity list: 8-15
+pid 2933564's current affinity list: 8-15
+pid 2933564's new affinity list: 8-15
+pid 2933565's current affinity list: 8-15
+pid 2933565's new affinity list: 8-15
+pid 2933566's current affinity list: 8-15
+pid 2933566's new affinity list: 8-15
+pid 2933567's current affinity list: 8-15
+pid 2933567's new affinity list: 8-15
+pid 2933568's current affinity list: 8-15
+pid 2933568's new affinity list: 8-15
+pid 2933583's current affinity list: 8-15
+pid 2933583's new affinity list: 8-15
+pid 2933584's current affinity list: 8-15
+pid 2933584's new affinity list: 8-15
+pid 2933585's current affinity list: 8-15
+pid 2933585's new affinity list: 8-15
+pid 2933592's current affinity list: 8-15
+pid 2933592's new affinity list: 8-15
+pid 2933593's current affinity list: 8-15
+pid 2933593's new affinity list: 8-15
+pid 2933594's current affinity list: 8-15
+pid 2933594's new affinity list: 8-15
+pid 2933595's current affinity list: 8-15
+pid 2933595's new affinity list: 8-15
+pid 2933596's current affinity list: 8-15
+pid 2933596's new affinity list: 8-15
+pid 2933597's current affinity list: 8-15
+pid 2933597's new affinity list: 8-15
+pid 2933598's current affinity list: 8-15
+pid 2933598's new affinity list: 8-15
+pid 2933599's current affinity list: 8-15
+pid 2933599's new affinity list: 8-15
+pid 2933543's current affinity list: 8-15
+pid 2933543's new affinity list: 8-15
+pid 2933546's current affinity list: 8-15
+pid 2933546's new affinity list: 8-15
+pid 2933545's current affinity list: 8-15
+pid 2933545's new affinity list: 8-15
+pid 2933548's current affinity list: 8-15
+pid 2933548's new affinity list: 8-15
+pid 2933549's current affinity list: 8-15
+pid 2933549's new affinity list: 8-15
+pid 2933569's current affinity list: 8-15
+pid 2933569's new affinity list: 8-15
+pid 2933571's current affinity list: 8-15
+pid 2933571's new affinity list: 8-15
+pid 2933602's current affinity list: 8-15
+pid 2933602's new affinity list: 8-15
+pid 2933603's current affinity list: 8-15
+pid 2933603's new affinity list: 8-15
+pid 2933604's current affinity list: 8-15
+pid 2933604's new affinity list: 8-15
+pid 2933605's current affinity list: 8-15
+pid 2933605's new affinity list: 8-15
+pid 2933606's current affinity list: 8-15
+pid 2933606's new affinity list: 8-15
+pid 2933607's current affinity list: 8-15
+pid 2933607's new affinity list: 8-15
+pid 2933608's current affinity list: 8-15
+pid 2933608's new affinity list: 8-15
+pid 2933609's current affinity list: 8-15
+pid 2933609's new affinity list: 8-15
+pid 2933610's current affinity list: 8-15
+pid 2933610's new affinity list: 8-15
+pid 2933611's current affinity list: 8-15
+pid 2933611's new affinity list: 8-15
+pid 2933612's current affinity list: 8-15
+pid 2933612's new affinity list: 8-15
+pid 2933613's current affinity list: 8-15
+pid 2933613's new affinity list: 8-15
+pid 2933614's current affinity list: 8-15
+pid 2933614's new affinity list: 8-15
+pid 2933615's current affinity list: 8-15
+pid 2933615's new affinity list: 8-15
+pid 2933616's current affinity list: 8-15
+pid 2933616's new affinity list: 8-15
+pid 2933617's current affinity list: 8-15
+pid 2933617's new affinity list: 8-15
+pid 2933618's current affinity list: 8-15
+pid 2933618's new affinity list: 8-15
+pid 2933619's current affinity list: 8-15
+pid 2933619's new affinity list: 8-15
+pid 2933620's current affinity list: 8-15
+pid 2933620's new affinity list: 8-15
+pid 2933621's current affinity list: 8-15
+pid 2933621's new affinity list: 8-15
+pid 2933622's current affinity list: 8-15
+pid 2933622's new affinity list: 8-15
+pid 2933623's current affinity list: 8-15
+pid 2933623's new affinity list: 8-15
+pid 2933624's current affinity list: 8-15
+pid 2933624's new affinity list: 8-15
+pid 2933572's current affinity list: 8-15
+pid 2933572's new affinity list: 8-15
+pid 2933573's current affinity list: 8-15
+pid 2933573's new affinity list: 8-15
+pid 2933574's current affinity list: 8-15
+pid 2933574's new affinity list: 8-15
+pid 2933575's current affinity list: 8-15
+pid 2933575's new affinity list: 8-15
+pid 2933576's current affinity list: 8-15
+pid 2933576's new affinity list: 8-15
+pid 2933577's current affinity list: 8-15
+pid 2933577's new affinity list: 8-15
+pid 2933578's current affinity list: 8-15
+pid 2933578's new affinity list: 8-15
+pid 2933579's current affinity list: 8-15
+pid 2933579's new affinity list: 8-15
+pid 2933580's current affinity list: 8-15
+pid 2933580's new affinity list: 8-15
+pid 2933581's current affinity list: 8-15
+pid 2933581's new affinity list: 8-15
+pid 2933600's current affinity list: 8-15
+pid 2933600's new affinity list: 8-15
+pid 2933582's current affinity list: 8-15
+pid 2933582's new affinity list: 8-15
+pid 2933586's current affinity list: 8-15
+pid 2933586's new affinity list: 8-15
+pid 2933587's current affinity list: 8-15
+pid 2933587's new affinity list: 8-15
+pid 2933588's current affinity list: 8-15
+pid 2933588's new affinity list: 8-15
+pid 2933589's current affinity list: 8-15
+pid 2933589's new affinity list: 8-15
+pid 2933590's current affinity list: 8-15
+pid 2933590's new affinity list: 8-15
+pid 2933591's current affinity list: 8-15
+pid 2933591's new affinity list: 8-15
+pid 2933601's current affinity list: 8-15
+pid 2933601's new affinity list: 8-15
+Pid:	2933145
+Cpus_allowed_list:	8-15
+Pid:	2933146
+Cpus_allowed_list:	8-15
+Pid:	2933147
+Cpus_allowed_list:	8-15
+Pid:	2933148
+Cpus_allowed_list:	8-15
+Pid:	2933149
+Cpus_allowed_list:	8-15
+Pid:	2933150
+Cpus_allowed_list:	8-15
+Pid:	2933151
+Cpus_allowed_list:	8-15
+Pid:	2933537
+Cpus_allowed_list:	8-15
+Pid:	2933538
+Cpus_allowed_list:	8-15
+Pid:	2933539
+Cpus_allowed_list:	8-15
+Pid:	2933540
+Cpus_allowed_list:	8-15
+Pid:	2933541
+Cpus_allowed_list:	8-15
+Pid:	2933547
+Cpus_allowed_list:	8-15
+Pid:	2933550
+Cpus_allowed_list:	8-15
+Pid:	2933551
+Cpus_allowed_list:	8-15
+Pid:	2933552
+Cpus_allowed_list:	8-15
+Pid:	2933553
+Cpus_allowed_list:	8-15
+Pid:	2933554
+Cpus_allowed_list:	8-15
+Pid:	2933555
+Cpus_allowed_list:	8-15
+Pid:	2933556
+Cpus_allowed_list:	8-15
+Pid:	2933557
+Cpus_allowed_list:	8-15
+Pid:	2933558
+Cpus_allowed_list:	8-15
+Pid:	2933559
+Cpus_allowed_list:	8-15
+Pid:	2933560
+Cpus_allowed_list:	8-15
+Pid:	2933561
+Cpus_allowed_list:	8-15
+Pid:	2933562
+Cpus_allowed_list:	8-15
+Pid:	2933563
+Cpus_allowed_list:	8-15
+Pid:	2933564
+Cpus_allowed_list:	8-15
+Pid:	2933565
+Cpus_allowed_list:	8-15
+Pid:	2933566
+Cpus_allowed_list:	8-15
+Pid:	2933567
+Cpus_allowed_list:	8-15
+Pid:	2933568
+Cpus_allowed_list:	8-15
+Pid:	2933583
+Cpus_allowed_list:	8-15
+Pid:	2933584
+Cpus_allowed_list:	8-15
+Pid:	2933585
+Cpus_allowed_list:	8-15
+Pid:	2933592
+Cpus_allowed_list:	8-15
+Pid:	2933593
+Cpus_allowed_list:	8-15
+Pid:	2933594
+Cpus_allowed_list:	8-15
+Pid:	2933595
+Cpus_allowed_list:	8-15
+Pid:	2933596
+Cpus_allowed_list:	8-15
+Pid:	2933597
+Cpus_allowed_list:	8-15
+Pid:	2933598
+Cpus_allowed_list:	8-15
+Pid:	2933599
+Cpus_allowed_list:	8-15
+Pid:	2933543
+Cpus_allowed_list:	8-15
+Pid:	2933546
+Cpus_allowed_list:	8-15
+Pid:	2933545
+Cpus_allowed_list:	8-15
+Pid:	2933548
+Cpus_allowed_list:	8-15
+Pid:	2933549
+Cpus_allowed_list:	8-15
+Pid:	2933569
+Cpus_allowed_list:	8-15
+Pid:	2933571
+Cpus_allowed_list:	8-15
+Pid:	2933602
+Cpus_allowed_list:	8-15
+Pid:	2933603
+Cpus_allowed_list:	8-15
+Pid:	2933604
+Cpus_allowed_list:	8-15
+Pid:	2933605
+Cpus_allowed_list:	8-15
+Pid:	2933606
+Cpus_allowed_list:	8-15
+Pid:	2933607
+Cpus_allowed_list:	8-15
+Pid:	2933608
+Cpus_allowed_list:	8-15
+Pid:	2933609
+Cpus_allowed_list:	8-15
+Pid:	2933610
+Cpus_allowed_list:	8-15
+Pid:	2933611
+Cpus_allowed_list:	8-15
+Pid:	2933612
+Cpus_allowed_list:	8-15
+Pid:	2933613
+Cpus_allowed_list:	8-15
+Pid:	2933614
+Cpus_allowed_list:	8-15
+Pid:	2933615
+Cpus_allowed_list:	8-15
+Pid:	2933616
+Cpus_allowed_list:	8-15
+Pid:	2933617
+Cpus_allowed_list:	8-15
+Pid:	2933618
+Cpus_allowed_list:	8-15
+Pid:	2933619
+Cpus_allowed_list:	8-15
+Pid:	2933620
+Cpus_allowed_list:	8-15
+Pid:	2933621
+Cpus_allowed_list:	8-15
+Pid:	2933622
+Cpus_allowed_list:	8-15
+Pid:	2933623
+Cpus_allowed_list:	8-15
+Pid:	2933624
+Cpus_allowed_list:	8-15
+Pid:	2933572
+Cpus_allowed_list:	8-15
+Pid:	2933573
+Cpus_allowed_list:	8-15
+Pid:	2933574
+Cpus_allowed_list:	8-15
+Pid:	2933575
+Cpus_allowed_list:	8-15
+Pid:	2933576
+Cpus_allowed_list:	8-15
+Pid:	2933577
+Cpus_allowed_list:	8-15
+Pid:	2933578
+Cpus_allowed_list:	8-15
+Pid:	2933579
+Cpus_allowed_list:	8-15
+Pid:	2933580
+Cpus_allowed_list:	8-15
+Pid:	2933581
+Cpus_allowed_list:	8-15
+Pid:	2933600
+Cpus_allowed_list:	8-15
+Pid:	2933582
+Cpus_allowed_list:	8-15
+Pid:	2933586
+Cpus_allowed_list:	8-15
+Pid:	2933587
+Cpus_allowed_list:	8-15
+Pid:	2933588
+Cpus_allowed_list:	8-15
+Pid:	2933589
+Cpus_allowed_list:	8-15
+Pid:	2933590
+Cpus_allowed_list:	8-15
+Pid:	2933591
+Cpus_allowed_list:	8-15
+Pid:	2933601
+Cpus_allowed_list:	8-15
+ALL_OWNED_THREADS_BOUND_VERIFIED

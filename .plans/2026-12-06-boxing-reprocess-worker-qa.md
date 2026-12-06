@@ -1,0 +1,61 @@
+# Independent Boxing Worker QA
+
+Status: bounded QA complete. Source parity passed. Corrected-environment browser Worker assertions passed in both contexts, but the harness failed its final zero-console-errors assertion on two404 resources. No third run. Native tracker revision10988 reports1/2 required rows (50%): source-only pass, local-built fail. No Worker product defect demonstrated; browser harness is not green.
+
+## Scope and pin
+
+Parent6364 owns ng0vq under iat8y/.14.1 and the ledger. QA owns only this document and `.plans/results/boxing-reprocess-worker-qa/`. Product/scripts/tests/README remain coder-owned.
+
+Final product: `e26ff06343b2603e722c5657874e2d8f2014104c`.
+Base: `d5b207bb74bb6406b77e870d59ba3cbd6b133f0c`, Git archive at `.tmp/reprocess-base` (no independent `.git`).
+Both use private dependencies: content `f52a6743c6717064afa7eacae32ce9cdf5ded55c`, contracts `5b6e536edc0a3502beeb77d0b5f6bcab66aa8f1f`, hash `60de87b9b1b54c852dae79feb1162a7bd8c04fe6`, vendor `86f98830332253cf4fef596865e6e5deececeb8d`. Fixed private directories were independently compared to all pinned tracked blobs (51/81/16/51 files, zero differences). A superseded parent tuple was rejected before cases and never installed.
+
+Native acceptance owner session: `658fe31b-98f9-403a-b401-a0070d5608a5`; required row keys `worker-byte-parity` (source-only) and `worker-browser` (local-built). Live counts belong to the native tracker, not this document. Screenshot N/A: nonvisual API/threading. No whole-song XR, frame/control, fullgame, build40, deployment or promotion claim.
+
+## Actual checks
+
+`AEROBEAT_REPROCESS_BASE="$PWD/.tmp/reprocess-base" node scripts/validate-boxing-reprocess-worker.js`
+
+Managed job `bash-1643` exited0: nine base/fixed canonical package/hash comparisons; 300-second,1200-note chart; stored one/two/three Boxing shapes; stored profile/repeat/knee settings, explicit zero options, exact error checks and no preview persistence. See `byte-parity-managed.txt`. An initial shell invocation was killed by the harness20-second timeout with no output; this interruption is not an assertion failure or a pass. The managed execution is explicitly retained as the actual result.
+
+No duplication of the coder's already-passed full source suites. The known missing54510 ZIP remains a full-suite fixture gap; no download or full-suite pass is claimed. Existing selected/v4/musical and atomic callback checks were reported by the coder/parent, not independently rerun here.
+
+## Spark-C actual browser attempt
+
+Claim `f54952b6c61c43f79c91ed2b1958f83a` was confirmed unchanged. Host `dgx-spark-c.tail613fcb.ts.net` was verified as `dgx-spark-c`. Fresh process inspection found no competing browser/test process. Parent supplied Ghosts-compatible CPU8–15 slot.
+
+Exact e26 archive was mirrored to `/tmp/boxing-qa-658fe31b`. Existing Node22.23.5, existing ARM Playwright and Chromium1234 were reused; no installation. Unique userunit `boxing-qa-658fe31b` used AllowedCPUs/CPUAffinity8–15, MemoryMax8GiB, MemorySwapMax0 and a disabled service-local D-Bus address. No global controller change or tunnel.
+
+`remote-run.cjs` only gates launch/cases and selects the installed executable/software flags. Product harness assertions are unchanged. `unit-first-ready.txt` retains first unmodified UNIT_READY (PID2883629, all7 initial threads8–15). All initial threads were explicitly taskset-bound before browser launch. `browser-first-ready.txt` retains first unmodified BROWSER_READY; `browser-postready-bound.txt` retains taskset and verification of every owned PID/thread before cases. Unique Chromium profile: `/tmp/boxing-qa-658fe31b/profile-tmp/playwright_chromiumdev_profile-SXWux3`. Actual server port42667. One browser, no overlap.
+
+### Exact observed failure and diagnosis
+
+At existing `scripts/validate-browser-authoring.js:108`, dynamic import failed: `TypeError: Failed to fetch dynamically imported module: http://localhost:42667/src/index.js`. Unit exited1; MainPID0. This occurred before Worker/reprocess assertions, so evidence is INVALID rather than a product failure/pass. Original log is `browser-result.txt`.
+
+Expected: existing harness imports the actual module graph, then exercises genuine Worker dispatch and preview byte/hash identity in secure and insecure contexts.
+
+Execution path: harness serves `/src/index.js` → exported generated assembly imports `fflate` → browser server maps to `/node_modules/fflate/esm/browser.js`. Local fflate files are absolute symlinks to Pico's authoring checkout. QA tar preserved those symlinks on Spark-C, where the target does not exist. Independent remote Node import also produced `ERR_MODULE_NOT_FOUND` for fflate from generated-assembly.js. This establishes a mirror setup defect, not Worker behavior.
+
+Alternative hypotheses: a product module error is not evidenced; missing fflate targets explain both browser and Node failures. Other graph gaps remain untested until that setup issue is corrected. No repair or browser retry has been attempted. Minimal reproduction is importing the exact remote mirror's root module with its dangling fflate links. Proposed verification: dereference fflate into only the owned mirror, inspect imports before one explicitly approved corrected-environment browser run. No product/dependency rewiring needed.
+
+Problem: remote mirror cannot load module graph.
+Observed symptom: dynamic import fails before Worker cases.
+Root cause: QA preserved absolute fflate symlinks across hosts.
+Evidence: remote dangling links and independent ERR_MODULE_NOT_FOUND.
+Failed approaches: first environment attempt only; no attempted product fix.
+Corrective action: proposed mirror-only dereferenced copy, pending parent decision.
+Verification test: existing unchanged browser harness after valid mirror setup.
+Related files/components: generated-assembly.js, fflate, QA copy command.
+Remaining uncertainty: actual independent browser Worker outcome not reached.
+
+## Cleanup and handoff
+
+Parent authorized the final bounded existing check at00:55. QA dereferenced only existing fflate files into the owned mirror. Independent Node import then reported NODE_MODULE_GRAPH_OK. No coder dependency, product source or assertion changed.
+
+Corrected-environment unit `boxing-qa-658fe31b-r2` used the same resource controls and new profile `/tmp/boxing-qa-658fe31b/profile-r2/playwright_chromiumdev_profile-RtXSqo`. Node PID2933145 and browser PID2933541 were captured at first unmodified READY; all owned PIDs/threads were then taskset-bound and verified8–15 before cases. See r2-first-ready/bound evidence files. Actual browser duration was about21seconds including gated preparation; CPU3.355seconds, peak211.6MiB, swap0.
+
+The unchanged harness reached final line178, so both secure and insecure Worker dispatch, canonical preview parity, package/audio parity and preceding protocol/persistence assertions passed. It then failed `assert.deepEqual(errors, [])` on two404 resource console errors. The runner does not log request paths; favicon is a hypothesis, not an established cause. No third run, error suppression or retry-green. `r2-browser-result.txt` retains exit1/MainPID0. Report the specific Worker assertions as observed pass, not the whole browser harness as pass. Parent owns triage of the unidentified404s; no ledger mutation by QA.
+
+Both units stopped/reset and are absent with MainPID0. Both browser profiles emptied automatically, then the owned mirror/profile directories were deleted and absence verified in `cleanup.txt`. No Chromium process remained. No tunnel was created; test HTTP servers exited with their owning Node processes. Standing claim remains untouched: no claim/release performed. Parent bug remains open for Root's genuine XR frame/control acceptance. Exact fixed/base source/test archives were compared to Git blobs (93/90 matching files) in `pin-check.txt`. Managed job bash-1643 was collected exit0; no background job remains.
+
+No concrete avoidable product complexity was demonstrated in this bounded check. The shared Worker operation and narrow cooperative read approach avoid a parallel execution implementation. No cleanup redesign or new heartbeat gate is proposed.

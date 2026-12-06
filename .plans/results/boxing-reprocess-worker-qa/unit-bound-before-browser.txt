@@ -1,0 +1,28 @@
+pid 2883629's current affinity list: 8-15
+pid 2883629's new affinity list: 8-15
+pid 2883630's current affinity list: 8-15
+pid 2883630's new affinity list: 8-15
+pid 2883631's current affinity list: 8-15
+pid 2883631's new affinity list: 8-15
+pid 2883632's current affinity list: 8-15
+pid 2883632's new affinity list: 8-15
+pid 2883633's current affinity list: 8-15
+pid 2883633's new affinity list: 8-15
+pid 2883634's current affinity list: 8-15
+pid 2883634's new affinity list: 8-15
+pid 2883635's current affinity list: 8-15
+pid 2883635's new affinity list: 8-15
+Pid:	2883629
+Cpus_allowed_list:	8-15
+Pid:	2883630
+Cpus_allowed_list:	8-15
+Pid:	2883631
+Cpus_allowed_list:	8-15
+Pid:	2883632
+Cpus_allowed_list:	8-15
+Pid:	2883633
+Cpus_allowed_list:	8-15
+Pid:	2883634
+Cpus_allowed_list:	8-15
+Pid:	2883635
+Cpus_allowed_list:	8-15

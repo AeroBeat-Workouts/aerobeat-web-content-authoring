@@ -1,0 +1,1 @@
+{"serviceDispatch":"PASS","storedShapes":[1,2,3],"chartDurationSeconds":300,"strictPreviewParity":"PASS","baseParityCases":9,"evidence":"source-only"}

@@ -1,0 +1,25 @@
+Dec 06 00:56:16 dgx-spark-c systemd[2133176]: Started boxing-qa-658fe31b-r2.service - /home/derrick/aerobeat-menu-int/node/bin/node /tmp/boxing-qa-658fe31b/remote-run.cjs /tmp/boxing-qa-658fe31b.
+Dec 06 00:56:16 dgx-spark-c node[2933145]: UNIT_READY 2933145
+Dec 06 00:56:29 dgx-spark-c node[2933145]: BROWSER_READY 2933145
+Dec 06 00:56:50 dgx-spark-c node[2933145]: AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+Dec 06 00:56:50 dgx-spark-c node[2933145]: + actual - expected
+Dec 06 00:56:50 dgx-spark-c node[2933145]: + [
+Dec 06 00:56:50 dgx-spark-c node[2933145]: +   'error: Failed to load resource: the server responded with a status of 404 (Not Found)',
+Dec 06 00:56:50 dgx-spark-c node[2933145]: +   'error: Failed to load resource: the server responded with a status of 404 (Not Found)'
+Dec 06 00:56:50 dgx-spark-c node[2933145]: + ]
+Dec 06 00:56:50 dgx-spark-c node[2933145]: - []
+Dec 06 00:56:50 dgx-spark-c node[2933145]:     at file:///tmp/boxing-qa-658fe31b/scripts/validate-browser-authoring.js:178:10 {
+Dec 06 00:56:50 dgx-spark-c node[2933145]:   generatedMessage: true,
+Dec 06 00:56:50 dgx-spark-c node[2933145]:   code: 'ERR_ASSERTION',
+Dec 06 00:56:50 dgx-spark-c node[2933145]:   actual: [Array],
+Dec 06 00:56:50 dgx-spark-c node[2933145]:   expected: [],
+Dec 06 00:56:50 dgx-spark-c node[2933145]:   operator: 'deepStrictEqual',
+Dec 06 00:56:50 dgx-spark-c node[2933145]:   diff: 'simple'
+Dec 06 00:56:50 dgx-spark-c node[2933145]: }
+Dec 06 00:56:50 dgx-spark-c systemd[2133176]: boxing-qa-658fe31b-r2.service: Main process exited, code=exited, status=1/FAILURE
+Dec 06 00:56:50 dgx-spark-c systemd[2133176]: boxing-qa-658fe31b-r2.service: Failed with result 'exit-code'.
+Dec 06 00:56:50 dgx-spark-c systemd[2133176]: boxing-qa-658fe31b-r2.service: Consumed 3.355s CPU time, 211.6M memory peak, 0B memory swap peak.
+MainPID=0
+Result=exit-code
+ExecMainStatus=1
+ActiveState=failed

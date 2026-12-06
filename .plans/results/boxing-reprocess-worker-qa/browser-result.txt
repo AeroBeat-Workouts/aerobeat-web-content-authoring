@@ -1,0 +1,15 @@
+Dec 06 00:47:31 dgx-spark-c systemd[2133176]: Started boxing-qa-658fe31b.service - /home/derrick/aerobeat-menu-int/node/bin/node /tmp/boxing-qa-658fe31b/remote-run.cjs /tmp/boxing-qa-658fe31b.
+Dec 06 00:47:31 dgx-spark-c node[2883629]: UNIT_READY 2883629
+Dec 06 00:53:04 dgx-spark-c node[2883629]: BROWSER_READY 2883629
+Dec 06 00:53:46 dgx-spark-c node[2883629]: page.evaluate: TypeError: Failed to fetch dynamically imported module: http://localhost:42667/src/index.js
+Dec 06 00:53:46 dgx-spark-c node[2883629]:     at run (/tmp/boxing-qa-658fe31b/scripts/validate-browser-authoring.js:108:37)
+Dec 06 00:53:46 dgx-spark-c node[2883629]:     at async file:///tmp/boxing-qa-658fe31b/scripts/validate-browser-authoring.js:173:18 {
+Dec 06 00:53:46 dgx-spark-c node[2883629]:   log: []
+Dec 06 00:53:46 dgx-spark-c node[2883629]: }
+Dec 06 00:53:46 dgx-spark-c systemd[2133176]: boxing-qa-658fe31b.service: Main process exited, code=exited, status=1/FAILURE
+Dec 06 00:53:46 dgx-spark-c systemd[2133176]: boxing-qa-658fe31b.service: Failed with result 'exit-code'.
+Dec 06 00:53:46 dgx-spark-c systemd[2133176]: boxing-qa-658fe31b.service: Consumed 1.501s CPU time, 210.1M memory peak, 0B memory swap peak.
+MainPID=0
+Result=exit-code
+ExecMainStatus=1
+ActiveState=failed

@@ -1,0 +1,221 @@
+2026-12-06T00:53:19-05:00
+MainPID=2883629
+ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/boxing-qa-658fe31b.service
+EffectiveCPUs=8-15
+AllowedCPUs=8-15
+MemoryMax=8589934592
+MemorySwapMax=0
+CPUAffinity=8-15
+Dec 06 00:47:31 dgx-spark-c systemd[2133176]: Started boxing-qa-658fe31b.service - /home/derrick/aerobeat-menu-int/node/bin/node /tmp/boxing-qa-658fe31b/remote-run.cjs /tmp/boxing-qa-658fe31b.
+Dec 06 00:47:31 dgx-spark-c node[2883629]: UNIT_READY 2883629
+Dec 06 00:53:04 dgx-spark-c node[2883629]: BROWSER_READY 2883629
+    PID    PPID COMMAND
+2883629 2133176 /home/derrick/aerobeat-menu-int/node/bin/node /tmp/boxing-qa-658fe31b/remote-run.cjs /tmp/boxing-qa-658fe31b
+Pid:	2883629
+Cpus_allowed_list:	8-15
+Pid:	2883630
+Cpus_allowed_list:	8-15
+Pid:	2883631
+Cpus_allowed_list:	8-15
+Pid:	2883632
+Cpus_allowed_list:	8-15
+Pid:	2883633
+Cpus_allowed_list:	8-15
+Pid:	2883634
+Cpus_allowed_list:	8-15
+Pid:	2883635
+Cpus_allowed_list:	8-15
+Pid:	2884124
+Cpus_allowed_list:	8-15
+Pid:	2884125
+Cpus_allowed_list:	8-15
+Pid:	2884126
+Cpus_allowed_list:	8-15
+Pid:	2884127
+Cpus_allowed_list:	8-15
+    PID    PPID COMMAND
+2884128 2883629 /home/derrick/aerobeat-menu-int/.cache/ms-playwright/chromium-1234/chrome-linux/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,Translate,AutoDeElevate,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --disable-gpu --user-data-dir=/tmp/boxing-qa-658fe31b/profile-tmp/playwright_chromiumdev_profile-SXWux3 --remote-debugging-pipe --no-startup-window --noerrdialogs --ozone-platform=headless --ozone-override-screen-size=800,600 --use-angle=swiftshader-webgl
+Pid:	2884128
+Cpus_allowed_list:	8-15
+Pid:	2884134
+Cpus_allowed_list:	8-15
+Pid:	2884137
+Cpus_allowed_list:	8-15
+Pid:	2884138
+Cpus_allowed_list:	8-15
+Pid:	2884139
+Cpus_allowed_list:	8-15
+Pid:	2884140
+Cpus_allowed_list:	8-15
+Pid:	2884141
+Cpus_allowed_list:	8-15
+Pid:	2884142
+Cpus_allowed_list:	8-15
+Pid:	2884143
+Cpus_allowed_list:	8-15
+Pid:	2884144
+Cpus_allowed_list:	8-15
+Pid:	2884145
+Cpus_allowed_list:	8-15
+Pid:	2884146
+Cpus_allowed_list:	8-15
+Pid:	2884147
+Cpus_allowed_list:	8-15
+Pid:	2884148
+Cpus_allowed_list:	8-15
+Pid:	2884149
+Cpus_allowed_list:	8-15
+Pid:	2884150
+Cpus_allowed_list:	8-15
+Pid:	2884151
+Cpus_allowed_list:	8-15
+Pid:	2884152
+Cpus_allowed_list:	8-15
+Pid:	2884153
+Cpus_allowed_list:	8-15
+Pid:	2884154
+Cpus_allowed_list:	8-15
+Pid:	2884155
+Cpus_allowed_list:	8-15
+Pid:	2884169
+Cpus_allowed_list:	8-15
+Pid:	2884170
+Cpus_allowed_list:	8-15
+Pid:	2884171
+Cpus_allowed_list:	8-15
+Pid:	2884172
+Cpus_allowed_list:	8-15
+Pid:	2884178
+Cpus_allowed_list:	8-15
+Pid:	2884179
+Cpus_allowed_list:	8-15
+Pid:	2884180
+Cpus_allowed_list:	8-15
+Pid:	2884181
+Cpus_allowed_list:	8-15
+Pid:	2884183
+Cpus_allowed_list:	8-15
+Pid:	2884184
+Cpus_allowed_list:	8-15
+Pid:	2884185
+Cpus_allowed_list:	8-15
+    PID    PPID COMMAND
+2884130 2133176 /home/derrick/aerobeat-menu-int/.cache/ms-playwright/chromium-1234/chrome-linux/chrome_crashpad_handler --monitor-self --monitor-self-annotation=ptype=crashpad-handler --database=/home/derrick/.config/chromium/Crash Reports --annotation=lsb-release=Ubuntu 24.04.5 LTS --annotation=plat=Linux --annotation=prod=Chrome_Linux --annotation=ver=151.0.7922.34 --initial-client-fd=7 --shared-client-connection
+Pid:	2884130
+Cpus_allowed_list:	8-15
+Pid:	2884133
+Cpus_allowed_list:	8-15
+    PID    PPID COMMAND
+2884132 2133176 /home/derrick/aerobeat-menu-int/.cache/ms-playwright/chromium-1234/chrome-linux/chrome_crashpad_handler --no-periodic-tasks --monitor-self-annotation=ptype=crashpad-handler --database=/home/derrick/.config/chromium/Crash Reports --annotation=lsb-release=Ubuntu 24.04.5 LTS --annotation=plat=Linux --annotation=prod=Chrome_Linux --annotation=ver=151.0.7922.34 --initial-client-fd=4 --shared-client-connection
+Pid:	2884132
+Cpus_allowed_list:	8-15
+    PID    PPID COMMAND
+2884135 2884128 /home/derrick/aerobeat-menu-int/.cache/ms-playwright/chromium-1234/chrome-linux/chrome --type=zygote --no-zygote-sandbox --no-sandbox --headless --crashpad-handler-pid=2884130 --enable-crash-reporter=, --noerrdialogs --user-data-dir=/tmp/boxing-qa-658fe31b/profile-tmp/playwright_chromiumdev_profile-SXWux3 --change-stack-guard-on-fork=enable --no-first-run --ozone-platform=headless --ozone-override-screen-size=800,600 --use-angle=swiftshader-webgl
+Pid:	2884135
+Cpus_allowed_list:	8-15
+    PID    PPID COMMAND
+2884136 2884128 /home/derrick/aerobeat-menu-int/.cache/ms-playwright/chromium-1234/chrome-linux/chrome --type=zygote --no-sandbox --headless --crashpad-handler-pid=2884130 --enable-crash-reporter=, --noerrdialogs --user-data-dir=/tmp/boxing-qa-658fe31b/profile-tmp/playwright_chromiumdev_profile-SXWux3 --change-stack-guard-on-fork=enable --no-first-run --ozone-platform=headless --ozone-override-screen-size=800,600 --use-angle=swiftshader-webgl
+Pid:	2884136
+Cpus_allowed_list:	8-15
+    PID    PPID COMMAND
+2884156 2884135 /home/derrick/aerobeat-menu-int/.cache/ms-playwright/chromium-1234/chrome-linux/chrome --type=gpu-process --no-sandbox --disable-dev-shm-usage --disable-breakpad --headless --ozone-platform=headless --use-angle=swiftshader-webgl --enable-unsafe-swiftshader --crashpad-handler-pid=2884130 --enable-crash-reporter=, --noerrdialogs --user-data-dir=/tmp/boxing-qa-658fe31b/profile-tmp/playwright_chromiumdev_profile-SXWux3 --change-stack-guard-on-fork=enable --gpu-preferences=YAAAAAAAAAAgAAAEAAAAAAAAAAAAAGAASAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAMAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAMAAAAAQAAAAAAAAAAAAAACAAAAAAAAAAIAAAAAAAAAA== --shared-files --field-trial-handle=3,i,7824400450475339532,14964446129259205000,262144 --enable-features=CDPScreenshotNewSurface --disable-features=AutoDeElevate,AvoidUnnecessaryBeforeUnloadCheckSync,BlockOriginHeaderModificationOnRedirect,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,OptimizationHints,PaintHolding,ThirdPartyStoragePartitioning,Translate,msEdgeUpdateLaunchServicesPreferredVersion,msForceBrowserSignIn --variations-s
+Pid:	2884156
+Cpus_allowed_list:	8-15
+Pid:	2884158
+Cpus_allowed_list:	8-15
+Pid:	2884190
+Cpus_allowed_list:	8-15
+Pid:	2884191
+Cpus_allowed_list:	8-15
+Pid:	2884192
+Cpus_allowed_list:	8-15
+Pid:	2884193
+Cpus_allowed_list:	8-15
+Pid:	2884194
+Cpus_allowed_list:	8-15
+Pid:	2884195
+Cpus_allowed_list:	8-15
+Pid:	2884196
+Cpus_allowed_list:	8-15
+Pid:	2884197
+Cpus_allowed_list:	8-15
+Pid:	2884198
+Cpus_allowed_list:	8-15
+Pid:	2884199
+Cpus_allowed_list:	8-15
+Pid:	2884200
+Cpus_allowed_list:	8-15
+Pid:	2884201
+Cpus_allowed_list:	8-15
+Pid:	2884202
+Cpus_allowed_list:	8-15
+Pid:	2884203
+Cpus_allowed_list:	8-15
+Pid:	2884204
+Cpus_allowed_list:	8-15
+Pid:	2884205
+Cpus_allowed_list:	8-15
+Pid:	2884206
+Cpus_allowed_list:	8-15
+Pid:	2884207
+Cpus_allowed_list:	8-15
+Pid:	2884208
+Cpus_allowed_list:	8-15
+Pid:	2884209
+Cpus_allowed_list:	8-15
+Pid:	2884210
+Cpus_allowed_list:	8-15
+Pid:	2884211
+Cpus_allowed_list:	8-15
+Pid:	2884212
+Cpus_allowed_list:	8-15
+    PID    PPID COMMAND
+2884159 2884128 /home/derrick/aerobeat-menu-int/.cache/ms-playwright/chromium-1234/chrome-linux/chrome --type=utility --utility-sub-type=network.mojom.NetworkService --lang=en-US --service-sandbox-type=none --no-sandbox --disable-dev-shm-usage --use-angle=swiftshader-webgl --mute-audio --crashpad-handler-pid=2884130 --enable-crash-reporter=, --noerrdialogs --user-data-dir=/tmp/boxing-qa-658fe31b/profile-tmp/playwright_chromiumdev_profile-SXWux3 --change-stack-guard-on-fork=enable --shared-files=v8_context_snapshot_data:100 --field-trial-handle=3,i,7824400450475339532,14964446129259205000,262144 --enable-features=CDPScreenshotNewSurface --disable-features=AutoDeElevate,AvoidUnnecessaryBeforeUnloadCheckSync,BlockOriginHeaderModificationOnRedirect,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,OptimizationHints,PaintHolding,ThirdPartyStoragePartitioning,Translate,msEdgeUpdateLaunchServicesPreferredVersion,msForceBrowserSignIn --variations-seed-version --pseudonymization-salt-handle=7,i,1876743162508246214,2926141654041042892,4 --trace-process-track-uuid=3190708989122997041
+Pid:	2884159
+Cpus_allowed_list:	8-15
+Pid:	2884160
+Cpus_allowed_list:	8-15
+Pid:	2884161
+Cpus_allowed_list:	8-15
+Pid:	2884162
+Cpus_allowed_list:	8-15
+Pid:	2884163
+Cpus_allowed_list:	8-15
+Pid:	2884164
+Cpus_allowed_list:	8-15
+Pid:	2884165
+Cpus_allowed_list:	8-15
+Pid:	2884166
+Cpus_allowed_list:	8-15
+Pid:	2884167
+Cpus_allowed_list:	8-15
+Pid:	2884186
+Cpus_allowed_list:	8-15
+Pid:	2884187
+Cpus_allowed_list:	8-15
+Pid:	2884188
+Cpus_allowed_list:	8-15
+    PID    PPID COMMAND
+2884168 2884136 /home/derrick/aerobeat-menu-int/.cache/ms-playwright/chromium-1234/chrome-linux/chrome --type=utility --utility-sub-type=storage.mojom.StorageService --lang=en-US --service-sandbox-type=utility --no-sandbox --disable-dev-shm-usage --use-angle=swiftshader-webgl --mute-audio --crashpad-handler-pid=2884130 --enable-crash-reporter=, --noerrdialogs --user-data-dir=/tmp/boxing-qa-658fe31b/profile-tmp/playwright_chromiumdev_profile-SXWux3 --change-stack-guard-on-fork=enable --shared-files=v8_context_snapshot_data:100 --field-trial-handle=3,i,7824400450475339532,14964446129259205000,262144 --enable-features=CDPScreenshotNewSurface --disable-features=AutoDeElevate,AvoidUnnecessaryBeforeUnloadCheckSync,BlockOriginHeaderModificationOnRedirect,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,OptimizationHints,PaintHolding,ThirdPartyStoragePartitioning,Translate,msEdgeUpdateLaunchServicesPreferredVersion,msForceBrowserSignIn --variations-seed-version --pseudonymization-salt-handle=7,i,1876743162508246214,2926141654041042892,4 --trace-process-track-uuid=3190708990060038890
+Pid:	2884168
+Cpus_allowed_list:	8-15
+Pid:	2884173
+Cpus_allowed_list:	8-15
+Pid:	2884174
+Cpus_allowed_list:	8-15
+Pid:	2884175
+Cpus_allowed_list:	8-15
+Pid:	2884176
+Cpus_allowed_list:	8-15
+Pid:	2884177
+Cpus_allowed_list:	8-15
+Pid:	2884182
+Cpus_allowed_list:	8-15
+Pid:	2884189
+Cpus_allowed_list:	8-15
+total 20
+drwx------  5 derrick derrick 4096 Dec  6 00:53 .
+drwx------ 12 derrick derrick 4096 Dec  6 00:53 ..
+drwx------  2 derrick derrick 4096 Dec  6 00:53 org.chromium.Chromium.guo4AX
+drwx------  2 derrick derrick 4096 Dec  6 00:53 playwright-artifacts-wYEoG2
+drwx------  8 derrick derrick 4096 Dec  6 00:53 playwright_chromiumdev_profile-SXWux3
