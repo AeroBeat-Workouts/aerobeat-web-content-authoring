@@ -1,16 +1,15 @@
 // @ts-check
 
-import { canonicalJson, cloneData, deepFreeze, isPlainRecord, prefixedSha256 } from "./canonical.js";
+import { canonicalJson, canonicalJsonSteps, cloneData, deepFreeze, isPlainRecord, prefixedSha256 } from "./canonical.js";
+import { runCooperatively } from "./cooperative.js";
 import { normalizeConverterProfile } from "./converter-profile.js";
-import { reprocessBoxingChart } from "./converter.js";
-import { parseBeatMapDifficulty } from "./beatmap.js";
 import { supportedModifiers } from "./definitions.js";
 import { exportAuthoredPackage, readAuthoredPackageExport } from "./export.js";
 import { authoringPersistenceNamespace, createIndexedDbPersistenceAdapter, createMemoryPersistenceAdapter } from "./persistence.js";
 import { semanticParityHash } from "./parity.js";
 import { prepareAllStandardSourceMaterials, prepareSourceMaterial } from "./source-material.js";
 import { createBrowserAuthoringWorkerAdapter, createInlineAuthoringWorkerAdapter } from "./worker-protocol.js";
-import { validateAuthoredPackage } from "./validator.js";
+import { validateAuthoredPackage, validateBoxingPreviewPackage } from "./validator.js";
 import { createAuthoredNotePalette, flowPaletteReference, verifySourceNotePalette } from "./note-palette.js";
 import { verifyBeatSaberSpawnTiming } from "./spawn-timing.js";
 import { annotateImportedMusicalKnees, normalizeImportMusicalKnees } from "./import-musical-knees.js";
@@ -37,7 +36,7 @@ export function createAeroWebContentAuthoringService(options = {}) {
   const persistence = options.persistence ?? (options.useIndexedDb && globalThis.indexedDB ? createIndexedDbPersistenceAdapter() : createMemoryPersistenceAdapter());
   const now = options.now ?? (() => Date.now());
   const listeners = new Set();
-  let destroyed = false; let sequence = 0;
+  let destroyed = false; let sequence = 0; let previewSequence = 0;
   /** @type {{jobId: string, generation: number, abort: AbortController} | null} */
   let active = null;
   let snapshot = makeSnapshot("idle-0", "queued", 0, null, null, null, null, null, null);
@@ -258,67 +257,24 @@ export function createAeroWebContentAuthoringService(options = {}) {
       const musicalKnees = requestOptions.musicalKnees == null ? null : normalizeImportMusicalKnees(requestOptions.musicalKnees);
       const record = await requireRecord(handle);
       const existing = record.package;
-      const validation = await validateAuthoredPackage(existing);
-      if (!validation.valid || validation.packageHash !== record.packageHash) throw authoringError("package_invalid", "Stored package failed validation");
+      const validation = await validateBoxingPreviewPackage(existing);
+      if (!validation.valid || validation.packageHash !== record.packageHash || !isPlainRecord(existing.source)) throw authoringError("package_invalid", "Stored package failed validation");
       const source = existing.source;
       const options = normalizeRequestOptions({ difficulty: source.difficulty, converterSettings });
       const difficultyCache = record.sourceCache.find((entry) => entry.path === source.sourceDifficultyPath);
-      if (!difficultyCache) throw authoringError("source_cache_unavailable", "Original difficulty is not cached; reimport this song to enable live lane changes");
-      if (await prefixedSha256(difficultyCache.bytes) !== source.sourceDifficultyHash) throw authoringError("source_hash_mismatch", "Cached difficulty hash does not match package provenance");
-      const summary = parseBeatMapDifficulty(difficultyCache.bytes, source.sourceBeatmapFormat);
-      if (await prefixedSha256(canonicalJson(summary)) !== source.sourceHash) throw authoringError("source_hash_mismatch", "Cached difficulty does not match package source hash");
-      const boxingBefore = existing.charts.filter((chart) => chart.mode === "boxing");
-      // Stored shapes: [no-knee], [no-knee, knee] or (0.1.1 m5ix.25) [no-knee, knee, vr]; each regenerates with its own variant.
-      const storedVariants = /** @type {const} */ (["standard", "knee", "vr"]).slice(0, boxingBefore.length);
-      const variantRulesets = { standard: "boxing_collider_v1", knee: "boxing_collider_knee_v1", vr: "boxing_collider_vr_v1" };
-      if (![1, 2, 3].includes(boxingBefore.length) || existing.conversionTrace.boxing.length !== boxingBefore.length || storedVariants.some((variant, index) => boxingBefore[index].prototype?.rulesetId !== variantRulesets[variant])) throw authoringError("boxing_reprocess_unsupported", "Only current collider Boxing packages can be reprocessed");
-      const oldChart = boxingBefore[0];
-      const oldTrace = existing.conversionTrace.boxing[0];
-       // Selection's live lane preview omits reimport-only B chances. Recover
-       // their authored values from the validated stored Boxing trace.
-       const optimizer = oldTrace.optimizer;
-       const reprocessSettings = { ...(options.converterSettings ?? {}) };
-       for (const key of ["repeatedPunchSwitchChancePercent", "repeatedGuardReplaceChancePercent"]) {
-         if (Object.hasOwn(reprocessSettings, key) || !isPlainRecord(optimizer) || !Object.hasOwn(optimizer, key)) continue;
-         const value = Object.getOwnPropertyDescriptor(optimizer, key)?.value;
-         if (!Number.isInteger(value) || value < 0 || value > 100) throw authoringError("boxing_reprocess_unsupported", `Stored ${key} is invalid`);
-         if (value > 0) Object.assign(reprocessSettings, { [key]: value });
-       }
-      if (boxingBefore.length >= 2) {
-         const storedKneeChance = existing.conversionTrace.boxing[1].optimizer?.kneeStrikeChancePercent;
-         if (storedKneeChance !== undefined && (!Number.isInteger(storedKneeChance) || storedKneeChance < 0 || storedKneeChance > 100)) throw authoringError("boxing_reprocess_unsupported", "Stored knee chance is invalid");
-         if (!Object.hasOwn(reprocessSettings, "kneeStrikeChancePercent") && storedKneeChance > 0) reprocessSettings.kneeStrikeChancePercent = storedKneeChance;
-       }
-       const suffix = `-boxing-collider-${source.difficulty.toLowerCase()}`;
-      if (!oldChart.chartId.startsWith("ab-chart-") || !oldChart.chartId.endsWith(suffix)) throw authoringError("boxing_reprocess_unsupported", "Stored Boxing chart identity is inconsistent");
-      const songToken = oldChart.chartId.slice("ab-chart-".length, -suffix.length);
-      const regenerate = async (/** @type {"standard"|"knee"|"vr"} */ variant) => reprocessBoxingChart(summary, {
-        difficulty: source.difficulty, songToken, songName: existing.songName,
-        bpm: source.spawnTiming.bpm, noteJumpMovementSpeed: source.spawnTiming.noteJumpMovementSpeed,
-        noteJumpStartBeatOffset: source.spawnTiming.noteJumpStartBeatOffset, spawnTiming: source.spawnTiming,
-        sourceProvider: source.provider, sourceId: source.sourceId, sourceVersionHash: source.sourceVersionHash,
-        sourceInfoFormat: source.sourceInfoFormat, sourceInfoVersion: source.sourceInfoVersion,
-        sourceInfoHash: source.sourceInfoHash, sourceDifficultyPath: source.sourceDifficultyPath,
-        sourceBeatmapFormat: source.sourceBeatmapFormat, sourceBeatmapVersion: source.sourceBeatmapVersion,
-        sourceDifficultyHash: source.sourceDifficultyHash, converterProfile: source.converterProfile,
-        converterSettings: reprocessSettings,
-        modifiers: oldChart.prototype.modifiers.filter((modifier) => supportedModifiers.includes(modifier)),
-        presentationSuggestion: oldChart.presentationSuggestion
-      }, variant);
-      const regenerated = [];
-      for (const variant of storedVariants) regenerated.push(await regenerate(variant));
-      if (regenerated.some((result, index) => result.chart.chartId !== boxingBefore[index].chartId || result.trace.chartId !== existing.conversionTrace.boxing[index].chartId)) throw authoringError("boxing_reprocess_unsupported", "Stored Boxing chart identity is inconsistent");
-      const byId = new Map(regenerated.map((result) => [result.chart.chartId, result]));
-      const updated = /** @type {{charts:Record<string,unknown>[],conversionTrace:{boxing:unknown[]},packageId:string,song:Record<string,unknown>}} */ (cloneData(existing));
-      updated.charts = updated.charts.map((chart) => chart.mode === "boxing" ? /** @type {Record<string,unknown>} */ (cloneData(byId.get(String(chart.chartId)).chart)) : chart);
-      updated.conversionTrace.boxing = regenerated.map((result) => cloneData(result.trace));
-      const verified = await validateAuthoredPackage(updated);
-      if (!verified.valid || !verified.packageHash) throw authoringError("boxing_reprocess_invalid", "Regenerated Boxing chart failed package validation");
-      const musical = musicalKnees ? annotateImportedMusicalKnees(updated, verified.packageHash, musicalKnees) : null;
+      // Previews are independent of conversion jobs, just as before. Adapter destruction
+      // terminates owned disposable Workers; no write, audio transfer or silent fallback.
+      const result = await worker.convert({ schema: "aerobeat/authoring_worker_request", version: 2,
+        kind: "reprocess-boxing", jobId: `boxing-preview-${++previewSequence}`,
+        package: existing, packageHash: record.packageHash, difficultyBytes: difficultyCache?.bytes ?? null,
+        converterSettings: options.converterSettings ?? {} });
       assertOpen();
-      // Preserve original package and collection references. This is a private, ephemeral
-      // preview for the current song: no persistence mutation or audio duplication.
-      return deepFreeze({ package: updated, packageHash: verified.packageHash,
+      if (!isPlainRecord(result) || !isPlainRecord(result.package) || typeof result.packageHash !== "string") throw authoringError("worker_result_invalid", "Worker did not return a validated preview");
+      const verified = await validateBoxingPreviewPackage(result.package);
+      if (!verified.valid || verified.packageHash !== result.packageHash || await previewUnchangedIdentity(existing) !== await previewUnchangedIdentity(result.package)) throw authoringError("worker_result_invalid", "Worker preview failed package validation, unchanged-content binding or hash verification");
+      const musical = musicalKnees ? annotateImportedMusicalKnees(result.package, result.packageHash, musicalKnees) : null;
+      assertOpen();
+      return deepFreeze({ package: result.package, packageHash: result.packageHash,
         ...(musical ? { musicalVariants: musical.annotation, musicalKneeDiagnostics: musical.diagnostics } : {}) });
     },
     /** @param {string} [jobId] */
@@ -459,6 +415,18 @@ async function workerResultMatchesManifestFinal(packageValue,manifest,includeAud
     return await semanticParityHash(packageValue)===workerParityHash;
   }catch{return false;}
 }
+/** Keep source, Flow, audio, sets, profile and chart/trace identities bound across the Worker seam.
+ * @param {Record<string,unknown>} pkg
+ */
+async function previewUnchangedIdentity(pkg) {
+  const trace = /** @type {{boxing:{chartId:string}[]}} */ (pkg.conversionTrace);
+  const charts = /** @type {{mode:string,chartId:string}[]} */ (pkg.charts);
+  return runCooperatively(canonicalJsonSteps({ ...pkg,
+    charts: charts.map((chart) => chart.mode === "boxing" ? { mode: chart.mode, chartId: chart.chartId } : chart),
+    conversionTrace: { ...trace, boxing: trace.boxing.map(({ chartId }) => ({ chartId })) }
+  }));
+}
+
 /** @param {unknown} value @returns {Readonly<NormalizedRequestOptions>} */
 function normalizeRequestOptions(value){
   if(!isPlainRecord(value))throw authoringError("request_invalid","Authoring options must be a plain record");

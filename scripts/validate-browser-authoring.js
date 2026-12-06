@@ -44,7 +44,7 @@ const server = createServer((request, response) => {
     response.end(rewritten);
     return;
   }
-  if (pathname === "/src/musical-variant-annotations.js" || pathname === "/src/musical-variant-planner.js") {
+  if (pathname === "/src/musical-variant-annotations.js" || pathname === "/src/musical-variant-planner.js" || pathname === "/src/import-musical-knees.js") {
     response.end(readFileSync(path, "utf8").replace('from "@aerobeat/web-contracts/authored-timing"', 'from "/node_modules/@aerobeat/web-contracts/src/authored-timing.js"')); return;
   }
   if (pathname === "/src/generated-assembly.js") {
@@ -154,6 +154,8 @@ try {
     const result = await page.evaluate(() => globalThis.runAuthoringHarness());
     // New imports carry no-knee, knee and VR Boxing charts plus Flow.
     assert.equal(result.chartCount, 4);
+    assert.equal(result.previewParity, true, "real service/module Worker preview must retain canonical bytes/hash");
+    assert.equal(result.previewOperation, "reprocess-boxing", "cached preview must dispatch the real disposable Worker");
     assert.equal(result.listCount, 1);
     assert.deepEqual(result.audioBytes, [4, 3, 2, 1]);
     assert.equal(result.loadedPackageId, result.exportPackageId);

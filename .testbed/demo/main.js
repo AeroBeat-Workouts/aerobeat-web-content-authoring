@@ -1,6 +1,6 @@
 // @ts-check
 
-import { createAeroWebContentAuthoringService, inspectAuthoredPackageExport } from "../../src/index.js";
+import { canonicalJson, createAeroWebContentAuthoringService, createBrowserAuthoringWorkerAdapter, inspectAuthoredPackageExport } from "../../src/index.js";
 
 const status = document.querySelector("#status");
 
@@ -11,11 +11,20 @@ const harnessWindow = /** @type {Window & typeof globalThis & {runAuthoringHarne
 
 harnessWindow.runAuthoringHarness = async () => {
   const databaseName = "aerobeat-authoring-browser-hash-parity-v1";
-  const service = createAeroWebContentAuthoringService({ useBrowserWorker: true, useIndexedDb: true });
+  const browserWorker = createBrowserAuthoringWorkerAdapter();
+  const operations = [];
+  const service = createAeroWebContentAuthoringService({ useIndexedDb: true, worker: {
+    kind: browserWorker.kind,
+    convert(request, runtime) { operations.push(request && typeof request === "object" && "kind" in request ? request.kind : null); return browserWorker.convert(request, runtime); },
+    destroy() { browserWorker.destroy(); }
+  } });
   const source = syntheticSource();
   const snapshots = [];
   service.subscribe((snapshot) => { snapshots.push(snapshot.state); show(`${snapshot.state} ${Math.round(snapshot.progress * 100)}%`); });
-  const authored = await service.convertAndPersist({ providerId: "synthetic", sourceHash: "browser-v1", source }, { difficulty: "Hard", sourceId: databaseName, sourceVersionHash: "browser-v1", includeAudio: true });
+  const authored = await service.convertAndPersist({ providerId: "synthetic", sourceHash: "browser-v1", source }, { difficulty: "Hard", sourceId: databaseName, sourceVersionHash: "browser-v1", includeAudio: true, cacheSourceEntries: true });
+  const preview = await service.reprocessBoxing(authored.handle, {});
+  const previewParity = canonicalJson(preview.package) === canonicalJson(authored.package) && preview.packageHash === `sha256:${authored.handle.packageHash.value}`;
+  if (operations.at(-1) !== "reprocess-boxing" || !previewParity) throw new Error("Actual service/module Worker preview dispatch or byte/hash parity failed");
   const list = await service.listPackages();
   const loaded = await service.loadPackage(authored.handle);
   const audio = await service.readAsset(authored.handle, "song.ogg");
@@ -32,10 +41,10 @@ harnessWindow.runAuthoringHarness = async () => {
     malformed.push({ format, code, state: service.getSnapshot().state, snapshotCode: service.getSnapshot().errorCode, packageCount: (await service.listPackages()).length, collectionCount: (await service.listCollections()).length });
   }
   const snapshot = service.getSnapshot();
-  service.destroy();
+  service.destroy(); browserWorker.destroy();
   const authoredPackage = /** @type {{charts: unknown[]}} */ (authored.package);
   const loadedPackage = /** @type {{packageId: string}} */ (loaded.package);
-  return { chartCount: authoredPackage.charts.length, listCount: list.length, loadedPackageId: loadedPackage.packageId, packageHash: inspected.packageHash, audioBytes: [...audio], audioSha256: inspected.assets[0]?.sha256, exportPackageId: inspected.packageId, exportAssetCount: inspected.assets.length, remaining: remaining.length, states: snapshots, malformed, snapshotHasRawBytes: containsByteArray(snapshot) };
+  return { previewParity, previewOperation: operations[1], chartCount: authoredPackage.charts.length, listCount: list.length, loadedPackageId: loadedPackage.packageId, packageHash: inspected.packageHash, audioBytes: [...audio], audioSha256: inspected.assets[0]?.sha256, exportPackageId: inspected.packageId, exportAssetCount: inspected.assets.length, remaining: remaining.length, states: snapshots, malformed, snapshotHasRawBytes: containsByteArray(snapshot) };
 };
 
 /** @param {unknown} value */

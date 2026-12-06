@@ -10,15 +10,19 @@ import { sha256Hex as sharedSha256Hex } from "@aerobeat/web-hash";
  * @returns {string}
  */
 export function canonicalJson(value) {
-  return serialize(value, new Set());
+  const steps = canonicalJsonSteps(value);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
 }
 
 /**
  * @param {unknown} value
- * @param {Set<object>} seen
- * @returns {string}
+ * @param {Set<object>} [seen]
+ * @returns {Generator<void, string, unknown>}
+ * @internal Same serializer; the public wrapper always drains immediately.
  */
-function serialize(value, seen) {
+export function* canonicalJsonSteps(value, seen = new Set()) {
   if (value === null || typeof value === "boolean" || typeof value === "string") {
     return JSON.stringify(value);
   }
@@ -38,7 +42,8 @@ function serialize(value, seen) {
     for (let index = 0; index < value.length; index += 1) {
       const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
       if (!descriptor?.enumerable || !("value" in descriptor) || descriptor.value === undefined) throw new TypeError("Canonical JSON rejects sparse arrays, accessors and undefined values");
-      parts.push(serialize(descriptor.value, seen));
+      yield;
+      parts.push(yield* canonicalJsonSteps(descriptor.value, seen));
     }
     seen.delete(value);
     return `[${parts.join(",")}]`;
@@ -60,7 +65,8 @@ function serialize(value, seen) {
     if (!descriptor?.enumerable || !("value" in descriptor) || descriptor.value === undefined) {
       throw new TypeError("Canonical JSON rejects accessors and undefined values");
     }
-    parts.push(`${JSON.stringify(key)}:${serialize(descriptor.value, seen)}`);
+    yield;
+    parts.push(`${JSON.stringify(key)}:${yield* canonicalJsonSteps(descriptor.value, seen)}`);
   }
   seen.delete(value);
   return `{${parts.join(",")}}`;

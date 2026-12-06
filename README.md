@@ -166,6 +166,32 @@ Focused check: `node scripts/validate-musical-variant-annotations.js` (also in
 
 ## Worker Protocol
 
+Cached `reprocessBoxing` previews now dispatch `reprocess-boxing` through the same
+existing disposable module Worker used for conversion. Cached source parsing,
+source-hash verification, stored-variant regeneration, copying and strict package
+validation run there. The no-Worker adapter executes the same implementation;
+Worker errors never trigger a silent Window-thread retry. Previews retain the
+stored one/two/three Boxing shape, profile and omitted repeat/knee settings, and
+never write persistence or transfer audio. They remain independent of conversion
+job cancellation; destroying an owned adapter terminates its pending Workers.
+
+The Window independently validates preview results and binds unchanged source,
+Flow, audio, sets and chart/trace identities before returning them. Preview-only
+canonical serialization yields host tasks within the existing serializer; generic
+validation/write callers still drain it synchronously. IndexedDB package/list
+reads normalize cooperatively **after** their atomic readonly snapshot completes.
+Write validation, upgrades and transaction callbacks keep their existing timing.
+Musical knee annotations still bake freshly against the regenerated root; selected
+and v1–v4 musical codec behavior is unchanged.
+
+`node scripts/validate-boxing-reprocess-worker.js` exercises actual service dispatch
+and five-minute synthetic charts in all three stored shapes. Set
+`AEROBEAT_REPROCESS_BASE` to an isolated exact base checkout using the same
+node_modules to compare all canonical package bytes and hashes across nine cases.
+`node scripts/validate-browser-authoring.js` also checks genuine module-Worker
+preview dispatch and byte/hash parity in secure and nonsecure browser contexts.
+These are source/local-browser checks, not whole-song XR frame/control acceptance.
+
 The request, message, and nested result protocol is version 2 and uses exact, bounded, job-bound structured-clone-safe shapes containing plain data plus one selected `Uint8Array`. Its `aerobeat.authoring-source.v2` manifest preserves independent Info format/version/path/hash and selected beatmap format/version/path/hash fields, with an explicit difficulty `notePalette` of song authority or `null`; there is no `sourceFormatMajor` alias. Main and Worker independently revalidate the palette shape and exact Info/difficulty hash provenance, and manifest/options identities must agree. It does not require `SharedArrayBuffer`. A real disposable module Worker adapter and deterministic inline fallback are provided. Browser Worker transfer detaches its private request copy rather than the vendor source closure; cancellation, replacement, destruction, malformed messages, and mismatched job IDs settle exactly once.
 
 ## Persistence and Export
