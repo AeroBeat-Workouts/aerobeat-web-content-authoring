@@ -58,4 +58,12 @@ The unchanged harness reached final line178, so both secure and insecure Worker 
 
 Both units stopped/reset and are absent with MainPID0. Both browser profiles emptied automatically, then the owned mirror/profile directories were deleted and absence verified in `cleanup.txt`. No Chromium process remained. No tunnel was created; test HTTP servers exited with their owning Node processes. Standing claim remains untouched: no claim/release performed. Parent bug remains open for Root's genuine XR frame/control acceptance. Exact fixed/base source/test archives were compared to Git blobs (93/90 matching files) in `pin-check.txt`. Managed job bash-1643 was collected exit0; no background job remains.
 
+## Bounded read-only404 follow-up (01:01)
+
+Existing artifacts cannot recover exact404 URLs. The retained systemd journal contains only the two generic console strings. Harness line68 records `message.text()` without location; line30 returns bare404 without request logging. There is no configured HAR, trace, response-status collector or browser network artifact. Both units/profiles and the owned mirror were already removed before this follow-up; absence reconfirmed01:01 with MainPID0/not-found. A newly visible unrelated browser was not touched.
+
+Committed `.testbed/demo/index.html` has only the web-hash importmap and `./main.js` module reference, no explicit icon, stylesheet or image reference. Both files were in the exact archived mirror and the93-file fixed comparison matched. The committed testbed tree has no favicon file. These facts do not prove that either404 was a favicon or another missing asset. No exact missing-path/hash can honestly be reported, and no product cause is established.
+
+Smallest next harness change, if the parent commissions another check: coder adds diagnostic logging of local response URL and status for responses>=400 (or console message location), retaining the zero-noise assertion unchanged. Then a separately approved run could identify and fix the exact asset/setup path. No blanket404 ignore, placeholder asset, browser relaunch, source edit, new framework or audit was performed here. The external-request assertion at line179 was not reached after line178 failed.
+
 No concrete avoidable product complexity was demonstrated in this bounded check. The shared Worker operation and narrow cooperative read approach avoid a parallel execution implementation. No cleanup redesign or new heartbeat gate is proposed.
