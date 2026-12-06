@@ -1,6 +1,6 @@
 # Independent Boxing Worker QA
 
-Status: bounded QA complete. Source parity passed. Corrected-environment browser Worker assertions passed in both contexts, but the harness failed its final zero-console-errors assertion on two404 resources. No third run. Native tracker revision10988 reports1/2 required rows (50%): source-only pass, local-built fail. No Worker product defect demonstrated; browser harness is not green.
+Status: bounded QA complete and passing. Source parity passed9/9. After the proven favicon-only testbed fix c78556f, the entire existing browser harness passed in secure and insecure contexts, including unchanged zero-console/network assertions. Product remains exactly e26 with the normal closed dependency tuple. Native tracker revision23217 reports2/2 required rows (100%): source-only parity and local-built browser pass. Original invalid/failed runs remain below; no installed or Root XR acceptance is claimed.
 
 ## Scope and pin
 
@@ -79,5 +79,17 @@ Exact8e2cf23 archive and current closed dependencies were mirrored to `/tmp/boxi
 This establishes a missing test-server favicon route/asset, not a Worker failure. No content hash exists for the missing404 resource. The committed archive contains no favicon and HTML declares none. Smallest proposed correction is a normal explicit testbed icon resource/reference (or self-contained declared icon) served by the existing harness, rather than suppressing404s or weakening the assertion. Parent owns that narrow testbed change and any separately authorized validation; QA does not implement it here.
 
 Cleanup: diagnostic unit stopped/reset, MainPID0/not-found/inactive, Node2938116 absent, browser profile empty then owned mirror/profile deleted. No tunnel was created. Compatible Ghosts primary PIDs remained on0–7 after cleanup and were untouched. Standing claim remains unchanged by QA. See `diag-cleanup.txt`. Native browser row remains FAIL/local-built and total1/2, now with the exact harness-only cause; no Worker NO-GO or Root XR acceptance is inferred.
+
+## Authorized post-fix verification c78556f (01:12–01:15)
+
+Parent fixed only the diagnosed testbed icon request by declaring `<link rel="icon" href="data:,">`. Existing diagnostic logging and zero-console/network assertions stayed unchanged. Product source still matches e26; the normal closed dependencies stayed unchanged. The9/9 source parity result was retained, not rerun. This check validates a concrete fixture fix rather than blindly retrying a failed assertion.
+
+Fresh Ghosts0–7 thread masks/group were verified and left untouched. Exact c78556f archive was mirrored with dereferenced fflate. Independent module graph succeeded; all243 product/dependency/harness/testbed files matched exact local/committed bytes. One browser ran in unique `boxing-qa-658fe31b-postfix` with AllowedCPUs/CPUAffinity8–15, MemoryMax8GiB/swap0, software/noGPU and disabled service-local D-Bus. First-unmodified UNIT/BROWSER_READY proofs were retained before taskset verification of ALL owned PIDs/threads and release of cases.
+
+**Entire existing harness PASS**,01:13:35, unit success/ExecMainStatus0/MainPID0. Actual origins were localhost35637 (secure) and100.104.252.20:35637 (insecure). Real module Worker dispatch/preview canonical bytes/hash, protocol, DB preservation/conversion/persistence and final zero-console-errors/zero-external-requests assertions all passed. Actual package hash: `sha256:4c0c4465264b90a384e9db1ddeb5229c9c577a4647e6fffe85e71a64460a74fb`. See `postfix-browser-result.txt`.
+
+Native browser reference now explicitly binds fixture c78556f separately from product build e26/current normal tuple. Both required rows pass at revision23217, native2/2=100%. Screenshot N/A for this nonvisual API/threading check. This is source/local-built proof, not installed gameplay, XR frame/control, physical or whole-song acceptance. Prior R1INVALID/R2FAIL/R3faviconFAIL artifacts remain untouched.
+
+Cleanup: successful transient unit auto-unloaded before explicit stop (the stop command returned unit-not-loaded; this was investigated, not ignored). Verification then confirmed MainPID0/LoadStateNotFound/inactive, Node2941052 absent, profile empty, owned `/tmp/boxing-qa-658fe31b-postfix` mirror/profile deleted, no owned processes/server/tunnel remaining. No tunnel was created. Ghosts primary PIDs remained0–7 after cleanup; no foreign kill or claim mutation. Details in `postfix-cleanup.txt`. No background jobs or child sessions remain. Parent's actual XR acceptance remains open.
 
 No concrete avoidable product complexity was demonstrated in this bounded check. The shared Worker operation and narrow cooperative read approach avoid a parallel execution implementation. No cleanup redesign or new heartbeat gate is proposed.

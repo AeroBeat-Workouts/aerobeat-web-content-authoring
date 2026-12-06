@@ -1,0 +1,14 @@
+2026-12-06T01:14:39-05:00
+SUCCESSFUL_TRANSIENT_UNIT_ALREADY_UNLOADED
+MainPID=0
+LoadState=not-found
+ActiveState=inactive
+total 8
+drwx------  2 derrick derrick 4096 Dec  6 01:13 .
+drwx------ 12 derrick derrick 4096 Dec  6 01:13 ..
+2943013 2943012 bash -c set -e; date -Is; echo SUCCESSFUL_TRANSIENT_UNIT_ALREADY_UNLOADED; systemctl --user show boxing-qa-658fe31b-postfix -p MainPID -p ActiveState -p LoadState; ls -la /tmp/boxing-qa-658fe31b-postfix/profile-tmp; test ! -d /proc/2941052; ps -eo pid,ppid,args | sed -n "/boxing-qa-658fe31b-postfix/p"; rm -rf /tmp/boxing-qa-658fe31b-postfix; test ! -e /tmp/boxing-qa-658fe31b-postfix; echo OWNED_MIRROR_PROFILE_AND_NODE_ABSENT; echo NO_TUNNEL_CREATED; taskset -pc 2935840; taskset -pc 2935852
+2943018 2943013 sed -n /boxing-qa-658fe31b-postfix/p
+OWNED_MIRROR_PROFILE_AND_NODE_ABSENT
+NO_TUNNEL_CREATED
+pid 2935840's current affinity list: 0-7
+pid 2935852's current affinity list: 0-7
