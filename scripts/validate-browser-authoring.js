@@ -8,6 +8,8 @@ import { extname, join, normalize } from "node:path";
 import { chromium } from "playwright";
 
 const root = normalize(new URL("..", import.meta.url).pathname);
+/** @type {string[]} */
+const missingResources = [];
 const workerProbe = `import { sha256Hex } from "/node_modules/@aerobeat/web-hash/src/index.js";
 self.onmessage = async (event) => {
   const expectedSecure = event.data;
@@ -27,7 +29,7 @@ const server = createServer((request, response) => {
   }
   const relative = pathname === "/" ? ".testbed/demo/index.html" : pathname.slice(1);
   const path = normalize(join(root, relative));
-  if (!path.startsWith(root) || !statSafe(path)) { response.writeHead(404).end(); return; }
+  if (!path.startsWith(root) || !statSafe(path)) { missingResources.push(pathname); response.writeHead(404).end(); return; }
   response.setHeader("Content-Type", contentType(path));
   response.setHeader("Cache-Control", "no-store");
   if (pathname === "/src/canonical.js") {
@@ -175,7 +177,7 @@ try {
   assert.equal(insecure.result.packageHash, secure.result.packageHash, "Window + conversion Worker package identity must match secure native output");
   assert.equal(insecure.result.audioSha256, secure.result.audioSha256, "persisted/exported audio identity must match secure native output");
   assert.equal(insecure.result.loadedPackageId, secure.result.loadedPackageId);
-  assert.deepEqual(errors, []);
+  assert.deepEqual(errors, [], `Browser console errors; missing HTTP paths: ${JSON.stringify(missingResources)}`);
   assert.deepEqual(externalRequests, []);
   console.log(JSON.stringify({ secureOrigin: `http://localhost:${address.port}`, insecureOrigin: `http://${preferred.address}:${address.port}`, windowHashing: "PASS", moduleWorkerHashing: "PASS", protocolV2MixedSeams:"PASS", db7PaletteHistory:"PASS", conversionPersistence: "PASS", packageHash: secure.result.packageHash }));
 } finally {
