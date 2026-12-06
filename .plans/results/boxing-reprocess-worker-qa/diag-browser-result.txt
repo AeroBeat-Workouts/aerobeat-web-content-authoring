@@ -1,0 +1,25 @@
+Dec 06 01:07:58 dgx-spark-c systemd[2133176]: Started boxing-qa-658fe31b-diag.service - /home/derrick/aerobeat-menu-int/node/bin/node /tmp/boxing-qa-658fe31b-diag/remote-run.cjs /tmp/boxing-qa-658fe31b-diag.
+Dec 06 01:07:58 dgx-spark-c node[2938116]: UNIT_READY 2938116
+Dec 06 01:08:10 dgx-spark-c node[2938116]: BROWSER_READY 2938116
+Dec 06 01:08:29 dgx-spark-c node[2938116]: AssertionError [ERR_ASSERTION]: Browser console errors; missing HTTP paths: ["/favicon.ico","/favicon.ico"]
+Dec 06 01:08:29 dgx-spark-c node[2938116]: + actual - expected
+Dec 06 01:08:29 dgx-spark-c node[2938116]: + [
+Dec 06 01:08:29 dgx-spark-c node[2938116]: +   'error: Failed to load resource: the server responded with a status of 404 (Not Found)',
+Dec 06 01:08:29 dgx-spark-c node[2938116]: +   'error: Failed to load resource: the server responded with a status of 404 (Not Found)'
+Dec 06 01:08:29 dgx-spark-c node[2938116]: + ]
+Dec 06 01:08:29 dgx-spark-c node[2938116]: - []
+Dec 06 01:08:29 dgx-spark-c node[2938116]:     at file:///tmp/boxing-qa-658fe31b-diag/scripts/validate-browser-authoring.js:180:10 {
+Dec 06 01:08:29 dgx-spark-c node[2938116]:   generatedMessage: false,
+Dec 06 01:08:29 dgx-spark-c node[2938116]:   code: 'ERR_ASSERTION',
+Dec 06 01:08:29 dgx-spark-c node[2938116]:   actual: [Array],
+Dec 06 01:08:29 dgx-spark-c node[2938116]:   expected: [],
+Dec 06 01:08:29 dgx-spark-c node[2938116]:   operator: 'deepStrictEqual',
+Dec 06 01:08:29 dgx-spark-c node[2938116]:   diff: 'simple'
+Dec 06 01:08:29 dgx-spark-c node[2938116]: }
+Dec 06 01:08:29 dgx-spark-c systemd[2133176]: boxing-qa-658fe31b-diag.service: Main process exited, code=exited, status=1/FAILURE
+Dec 06 01:08:29 dgx-spark-c systemd[2133176]: boxing-qa-658fe31b-diag.service: Failed with result 'exit-code'.
+Dec 06 01:08:29 dgx-spark-c systemd[2133176]: boxing-qa-658fe31b-diag.service: Consumed 3.253s CPU time, 212.0M memory peak, 0B memory swap peak.
+MainPID=0
+Result=exit-code
+ExecMainStatus=1
+ActiveState=failed

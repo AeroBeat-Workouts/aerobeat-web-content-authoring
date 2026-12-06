@@ -1,0 +1,15 @@
+pid 2938116's current affinity list: 8-15
+pid 2938116's new affinity list: 8-15
+pid 2938117's current affinity list: 8-15
+pid 2938117's new affinity list: 8-15
+pid 2938118's current affinity list: 8-15
+pid 2938118's new affinity list: 8-15
+pid 2938119's current affinity list: 8-15
+pid 2938119's new affinity list: 8-15
+pid 2938120's current affinity list: 8-15
+pid 2938120's new affinity list: 8-15
+pid 2938121's current affinity list: 8-15
+pid 2938121's new affinity list: 8-15
+pid 2938122's current affinity list: 8-15
+pid 2938122's new affinity list: 8-15
+INITIAL_THREADS_VERIFIED

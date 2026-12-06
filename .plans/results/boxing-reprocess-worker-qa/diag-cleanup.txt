@@ -1,0 +1,13 @@
+2026-12-06T01:09:57-05:00
+MainPID=0
+LoadState=not-found
+ActiveState=inactive
+total 8
+drwx------  2 derrick derrick 4096 Dec  6 01:08 .
+drwx------ 12 derrick derrick 4096 Dec  6 01:08 ..
+2939904 2939902 bash -c set -e; systemctl --user stop boxing-qa-658fe31b-diag; systemctl --user reset-failed boxing-qa-658fe31b-diag; date -Is; systemctl --user show boxing-qa-658fe31b-diag -p MainPID -p ActiveState -p LoadState; ls -la /tmp/boxing-qa-658fe31b-diag/profile-tmp; test ! -d /proc/2938116; ps -eo pid,ppid,args | sed -n "/boxing-qa-658fe31b-diag/p"; rm -rf /tmp/boxing-qa-658fe31b-diag; test ! -e /tmp/boxing-qa-658fe31b-diag; echo OWNED_MIRROR_PROFILE_AND_NODE_ABSENT; echo NO_TUNNEL_CREATED; taskset -pc 2935840; taskset -pc 2935852
+2939911 2939904 sed -n /boxing-qa-658fe31b-diag/p
+OWNED_MIRROR_PROFILE_AND_NODE_ABSENT
+NO_TUNNEL_CREATED
+pid 2935840's current affinity list: 0-7
+pid 2935852's current affinity list: 0-7

@@ -1,0 +1,50 @@
+2026-12-06T01:07:53-05:00
+MainPID=2935840
+ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/aerobeat-ghosts-ofpsj-round4-r13.service
+EffectiveCPUs=0-7
+AllowedCPUs=0-7
+MemoryMax=8589934592
+MemorySwapMax=0
+pid 2935840's current affinity list: 0-7
+pid 2935841's current affinity list: 0-7
+pid 2935842's current affinity list: 0-7
+pid 2935843's current affinity list: 0-7
+pid 2935844's current affinity list: 0-7
+pid 2935845's current affinity list: 0-7
+pid 2935846's current affinity list: 0-7
+pid 2935848's current affinity list: 0-7
+pid 2935849's current affinity list: 0-7
+pid 2935850's current affinity list: 0-7
+pid 2935851's current affinity list: 0-7
+pid 2935852's current affinity list: 0-7
+pid 2935858's current affinity list: 0-7
+pid 2935861's current affinity list: 0-7
+pid 2935862's current affinity list: 0-7
+pid 2935863's current affinity list: 0-7
+pid 2935864's current affinity list: 0-7
+pid 2935865's current affinity list: 0-7
+pid 2935866's current affinity list: 0-7
+pid 2935867's current affinity list: 0-7
+pid 2935868's current affinity list: 0-7
+pid 2935869's current affinity list: 0-7
+pid 2935870's current affinity list: 0-7
+pid 2935871's current affinity list: 0-7
+pid 2935872's current affinity list: 0-7
+pid 2935873's current affinity list: 0-7
+pid 2935874's current affinity list: 0-7
+pid 2935875's current affinity list: 0-7
+pid 2935876's current affinity list: 0-7
+pid 2935877's current affinity list: 0-7
+pid 2935878's current affinity list: 0-7
+pid 2935879's current affinity list: 0-7
+pid 2935894's current affinity list: 0-7
+pid 2935896's current affinity list: 0-7
+pid 2935897's current affinity list: 0-7
+pid 2935898's current affinity list: 0-7
+pid 2935900's current affinity list: 0-7
+pid 2935905's current affinity list: 0-7
+pid 2935906's current affinity list: 0-7
+pid 2935907's current affinity list: 0-7
+pid 2935908's current affinity list: 0-7
+pid 2935909's current affinity list: 0-7
+pid 2935910's current affinity list: 0-7

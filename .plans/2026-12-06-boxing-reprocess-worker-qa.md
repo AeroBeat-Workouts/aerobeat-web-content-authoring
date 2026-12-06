@@ -66,4 +66,18 @@ Committed `.testbed/demo/index.html` has only the web-hash importmap and `./main
 
 Smallest next harness change, if the parent commissions another check: coder adds diagnostic logging of local response URL and status for responses>=400 (or console message location), retaining the zero-noise assertion unchanged. Then a separately approved run could identify and fix the exact asset/setup path. No blanket404 ignore, placeholder asset, browser relaunch, source edit, new framework or audit was performed here. The external-request assertion at line179 was not reached after line178 failed.
 
+## Authorized diagnostic reproduction ty036 (01:07–01:10)
+
+Parent authorized one changed-observability reproduction at committed `8e2cf23`, preserving product src exactly e26 and all zero-console/network assertions. QA made no harness/source change and did not repeat the nine source-parity cases. Existing evidence R1INVALID/R2FAIL is preserved above.
+
+Fresh inspection identified Ghosts node2935840 and browser2935852 in `aerobeat-ghosts-ofpsj-round4-r13.service`; every queried thread was0–7, consistent with its AllowedCPUs0–7 and8GiB/swap0. Parent's explicitly compatible8–15 slot was used; no foreign process was touched. Resource precheck is retained.
+
+Exact8e2cf23 archive and current closed dependencies were mirrored to `/tmp/boxing-qa-658fe31b-diag`, dereferencing fflate from the outset. Independent module import succeeded. All241 mirrored product/dependency/harness file hashes matched local exact bytes (`diag-mirror-verification.txt`). One owned browser ran in `boxing-qa-658fe31b-diag`, CPU8–15/8GiB/swap0, disabled service-local D-Bus, no installation/GPU/tunnel. Fresh first-unmodified unit/browser READY and subsequent taskset ALL owned PID/thread verification are retained before cases. NodePID2938116; browser/profile IDs are in `diag-browser-first-ready.txt`.
+
+**Observed exact404 paths: `["/favicon.ico","/favicon.ico"]`.** The instrumented existing assertion reported both at01:08:29 (`diag-browser-result.txt`, line180). The unchanged preceding real Worker dispatch and canonical package/hash assertions passed in both contexts. Final zero-console assertion FAILED; external-request assertion was not reached. No fix, ignore, fabricated green or further reproduction occurred.
+
+This establishes a missing test-server favicon route/asset, not a Worker failure. No content hash exists for the missing404 resource. The committed archive contains no favicon and HTML declares none. Smallest proposed correction is a normal explicit testbed icon resource/reference (or self-contained declared icon) served by the existing harness, rather than suppressing404s or weakening the assertion. Parent owns that narrow testbed change and any separately authorized validation; QA does not implement it here.
+
+Cleanup: diagnostic unit stopped/reset, MainPID0/not-found/inactive, Node2938116 absent, browser profile empty then owned mirror/profile deleted. No tunnel was created. Compatible Ghosts primary PIDs remained on0–7 after cleanup and were untouched. Standing claim remains unchanged by QA. See `diag-cleanup.txt`. Native browser row remains FAIL/local-built and total1/2, now with the exact harness-only cause; no Worker NO-GO or Root XR acceptance is inferred.
+
 No concrete avoidable product complexity was demonstrated in this bounded check. The shared Worker operation and narrow cooperative read approach avoid a parallel execution implementation. No cleanup redesign or new heartbeat gate is proposed.
