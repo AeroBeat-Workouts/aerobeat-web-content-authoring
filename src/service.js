@@ -254,7 +254,13 @@ export function createAeroWebContentAuthoringService(options = {}) {
     async listPackages() { assertOpen(); return deepFreeze(await persistence.list()); },
     async listCollections() { assertOpen(); return deepFreeze(await persistence.listCollections()); },
     /** @param {string} collectionId */
-    async getCollection(collectionId) { assertOpen(); const id = collectionKey(collectionId); const collections = await persistence.listCollections(); assertOpen(); return collections.find((collection) => collection.collectionId === id) ?? null; },
+    async getCollection(collectionId) {
+      assertOpen();
+      const stored = await persistence.getCollection(collectionKey(collectionId));
+      assertOpen();
+      if (stored === null) return null;
+      return deepFreeze({ collectionId: stored.collectionId, songName: stored.songName, createdAtMs: stored.createdAtMs, packages: stored.packages.map((entry) => ({ packageKey: entry.packageKey, packageId: entry.packageId, difficultyId: entry.difficultyId, difficultyLabel: entry.difficultyLabel })) });
+    },
     /** Return only bounded persisted source provenance for an explicitly selected collection. @param {string} collectionId */
     async getCollectionReimportSource(collectionId) {
       assertOpen();

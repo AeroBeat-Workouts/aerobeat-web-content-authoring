@@ -66,7 +66,7 @@ Public operations:
 - `cancel(jobId?)`
 - `getSnapshot()` / `subscribe(listener)`
 - `listPackages()` / `loadPackage(handle)` / `deletePackage(handle)`
-- `listCollections()` / `getCollection(collectionId)` / `deleteCollection(collectionId)`
+- `listCollections()` / `getCollection(collectionId)` / `deleteCollection(collectionId)`; `getCollection` reads only the selected collection and its package keys, preserving the public summary and selected-record validation without listing or copying unrelated songs. Missing IDs return `null`; malformed selected records or missing members reject with a storage error.
 - `getCollectionReimportSource(collectionId)` → a frozen `{ collectionId, sourceProvider, sourceId, sourceVersionHash }` or `null`; this explicit lookup does not add source provenance to public summaries or snapshots
 - `readAsset(handle, path)`
 - `estimateStorage()` / `migrateStorage()`

@@ -1,0 +1,23 @@
+# Targeted selected collection lookup
+
+Status: source complete; ready for Parent intake (commit/push below). Owner: Lead467 delegated producer worker. Bead: aerobeat-web-content-authoring-5pa. Root dependency: aerobeat-web-assembly-fz8cg.8. Branch: existing main.
+
+## Decision and next check
+Keep the public getCollection API and summary unchanged. Use existing persistence.getCollection and validate only the selected collection's packageKeys with existing copyRecord. No schema, public exports, trust flags, generic list changes, browser runs, or Root edits.
+
+Parent authority: ../aerobeat-web-assembly-menu-integration/.plans/2026-12-08-daily-quest-p0.md, Architecture execution order item 1; C4 approval relayed in assignment.
+
+## Diagnosis
+Observed report: Quest IndexedDB result stall 4.351s plus whole-library copy about 44s before play. Source confirms service.getCollection -> persistence.listCollections -> packages.getAll + collections.getAll -> copyRecord canonical JSON/clone for every package. Expected: same selected summary without unrelated reads. Alternative GPU/activation causes are outside this slice; this does not establish the whole three-second budget. No earlier fixes attempted here. Unknown: physical Quest improvement, to be measured by Parent.
+
+Verification: real service + memory/fake IndexedDB regression forbids getAll/list paths, records exact selected reads, compares public summary/provenance/order and checks missing/corrupt selected data. Existing collection, persistence, export and source validators remain gates. Screenshots N/A: nonvisual source boundary; installed proof belongs to Parent.
+
+## Tasks
+1. Complete — service calls persistence.getCollection, copies the same four public summary fields and ordered package entries. Memory/IndexedDB read and copyRecord-validate only selected packageKeys; IndexedDB does so in one readonly transaction. Generic list APIs and schema remain unchanged. Missing member rejects storage_record_invalid rather than returning a broken family. Shared assets are not read by summary lookup; playback-only stale gates remain with playback.
+2. Complete — focused regression 3/3; normal npm run check all six stages PASS. Existing memory collections, IndexedDB collections/migrations, callback bounds (10 valid + 18 hostile operations), batch service, authoring service/export, security, and local reimport validators all PASS. First type check exposed the throwing test stub's inferred void return; corrected with explicit never annotation and rerun passed. Real collection-reimport-source cannot run: missing /tmp/aerobeat-54510-f5c04797fe0831741adec66ce5386971153919d4.zip (ENOENT). No download attempted. No browser, installed or physical Quest/performance pass claimed.
+3. Complete — README documents targeted reads/errors; focused regression is wired into test:unit. Close own Bead and commit/push these six explicit files. Parent owns Root pin, source intake and genuine build/device verification.
+
+## Root handoff
+Root's documented normal intake is npm run prepare:integration-suppliers after updating the @aerobeat/web-content-authoring approved commit/tree pin in scripts/release-fingerprint.js. The helper stages git archive of the exact commit from the canonical sibling into .tmp/theme-snapshots/aerobeat-web-content-authoring; it never reads live source. Serialize intake because staging replaces shared snapshots. npm run install:integration-suppliers is documented for initial setup; unchanged dependency file links do not require reinstall. No Root files or frozen vendor bytes edited here. Preserve Root's 120s timeout. Device timing and the complete three-second architecture remain unproved.
+
+Foreign dirt: pre-existing untracked .beads.gate.lock; leave untouched.

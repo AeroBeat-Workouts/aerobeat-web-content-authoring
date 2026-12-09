@@ -62,7 +62,18 @@ export function createMemoryPersistenceAdapter(options = {}) {
     },
     async listCollections() { assertOpen(); return collectionSummaries(records, collections); },
     /** @param {string} collectionId */
-    async getCollection(collectionId) { assertOpen(); const stored = collections.get(collectionId); if (stored) return copyCollection(stored); return legacyCollectionForId(records, collectionId); },
+    async getCollection(collectionId) {
+      assertOpen();
+      const stored = collections.get(collectionId);
+      if (!stored) return legacyCollectionForId(records, collectionId);
+      const collection = copyCollection(stored);
+      for (const key of collection.packageKeys) {
+        const record = records.get(key);
+        if (!record) throw storageError("storage_record_invalid", "Stored collection member is missing");
+        copyRecord(record);
+      }
+      return collection;
+    },
     /** @param {string} collectionId */
     async deleteCollection(collectionId) {
       assertOpen(); const stored = collections.get(collectionId);
@@ -165,7 +176,36 @@ function putIndexedDbCollection(database,batch,signal,replaceCollectionId){if(si
 /** @param {IDBDatabase} database */
 function listIndexedDbCollections(database){return new Promise((resolve,reject)=>{const tx=database.transaction(["packages","collections"],"readonly"),packageRequest=tx.objectStore("packages").getAll(),collectionRequest=tx.objectStore("collections").getAll();let records=[],stored=[];packageRequest.onsuccess=guardedIdbCallback(tx,()=>{records=packageRequest.result.map((value)=>copyRecord(value));});collectionRequest.onsuccess=guardedIdbCallback(tx,()=>{stored=collectionRequest.result.map((value)=>copyCollection(value));});tx.oncomplete=()=>resolve(collectionSummaries(new Map(records.map((record)=>[record.key,record])),new Map(stored.map((collection)=>[collection.collectionId,collection]))));tx.onerror=()=>reject(transactionStorageError(tx,"indexeddb_transaction_failed","IndexedDB collection list failed"));tx.onabort=()=>reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB collection list aborted"));});}
 /** @param {IDBDatabase} database @param {string} collectionId */
-function getIndexedDbCollection(database,collectionId){return new Promise((resolve,reject)=>{const tx=database.transaction(["packages","collections"],"readonly"),collectionRequest=tx.objectStore("collections").get(collectionId);let result=null;collectionRequest.onsuccess=guardedIdbCallback(tx,()=>{if(collectionRequest.result){result=copyCollection(collectionRequest.result);return;}if(!collectionId.startsWith("legacy:"))return;const packageRequest=tx.objectStore("packages").get(collectionId.slice(7));packageRequest.onsuccess=guardedIdbCallback(tx,()=>{if(packageRequest.result)result=legacyCollection(copyRecord(packageRequest.result));});});tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(transactionStorageError(tx,"indexeddb_transaction_failed","IndexedDB collection lookup failed"));tx.onabort=()=>reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB collection lookup aborted"));});}
+function getIndexedDbCollection(database, collectionId) {
+  return new Promise((resolve, reject) => {
+    const tx = database.transaction(["packages", "collections"], "readonly");
+    const collectionRequest = tx.objectStore("collections").get(collectionId);
+    let result = null;
+    collectionRequest.onsuccess = guardedIdbCallback(tx, () => {
+      if (collectionRequest.result) {
+        result = copyCollection(collectionRequest.result);
+        // Retain the list path's record validation, but only for this family.
+        // Do not resolve/copy shared audio or apply playback-only stale gates.
+        for (const key of result.packageKeys) {
+          const request = tx.objectStore("packages").get(key);
+          request.onsuccess = guardedIdbCallback(tx, () => {
+            if (!request.result) throw storageError("storage_record_invalid", "Stored collection member is missing");
+            copyRecord(request.result);
+          });
+        }
+        return;
+      }
+      if (!collectionId.startsWith("legacy:")) return;
+      const request = tx.objectStore("packages").get(collectionId.slice(7));
+      request.onsuccess = guardedIdbCallback(tx, () => {
+        if (request.result) result = legacyCollection(copyRecord(request.result));
+      });
+    });
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = () => reject(transactionStorageError(tx, "indexeddb_transaction_failed", "IndexedDB collection lookup failed"));
+    tx.onabort = () => reject(transactionStorageError(tx, "indexeddb_transaction_aborted", "IndexedDB collection lookup aborted"));
+  });
+}
 /** @param {IDBDatabase} database @param {string} collectionId */
 function deleteIndexedDbCollection(database,collectionId){return new Promise((resolve,reject)=>{const tx=database.transaction(["packages","assets","collections"],"readwrite"),packages=tx.objectStore("packages"),collections=tx.objectStore("collections"),request=collections.get(collectionId);let deleted=false;request.onsuccess=guardedIdbCallback(tx,()=>{if(request.result){const collection=copyCollection(request.result);for(const key of collection.packageKeys)packages.delete(key);collections.delete(collectionId);deleted=true;garbageCollectIndexedDbAssets(tx);return;}if(collectionId.startsWith("legacy:")){const key=collectionId.slice(7),legacyRequest=packages.getKey(key);legacyRequest.onsuccess=guardedIdbCallback(tx,()=>{if(legacyRequest.result!==undefined){packages.delete(key);deleted=true;garbageCollectIndexedDbAssets(tx);}});}});tx.oncomplete=()=>resolve(deleted);tx.onerror=()=>reject(transactionStorageError(tx,"indexeddb_transaction_failed","IndexedDB collection delete failed"));tx.onabort=()=>reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB collection delete aborted"));});}
 /** @param {IDBTransaction} tx @param {(()=>void) | undefined} [abort] */
