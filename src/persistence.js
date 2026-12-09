@@ -2,7 +2,7 @@
 
 import { isObstacleGameplayGeometry, isObstacleGridMask, isObstacleSourceGeometry, maximumObstaclesPerChart } from "@aerobeat/web-contracts/obstacle-contracts";
 import { isAuthoredNotePalette } from "@aerobeat/web-contracts/note-palette-contracts";
-import { canonicalJson, canonicalJsonSteps, cloneData, deepFreeze, isPlainRecord } from "./canonical.js";
+import { canonicalJson, canonicalJsonSteps, cloneData, deepFreeze, isPlainRecord, snapshotCanonicalData } from "./canonical.js";
 import { runCooperatively } from "./cooperative.js";
 import { validateMusicalVariantPackageBinding } from "./musical-variant-annotations.js";
 import { flowChartSchemaId, flowChartSchemaVersion, flowCollidersRulesetId, flowGridRulesetId, hasExactFlowRulesetVariants } from "./flow-contract.js";
@@ -39,15 +39,22 @@ export function createMemoryPersistenceAdapter(options = {}) {
     kind: "memory",
     schemaVersion: authoringDatabaseVersion,
     /** @param {StoredPackageRecord} record */
-    async put(record) { assertOpen(); const inspected = copyRecord(record); const copy = copyRecord(record, correctedFlowCellOrientation, true, obstacleContractForPackage(inspected.package), true); const staged = new Map(records); staged.set(copy.key, copy); assertQuota(staged, sharedAssets, collections); records.set(copy.key, copy); },
+    async put(record) { assertOpen(); const copy = snapshotWriteRecord(record); await runCooperatively(prepareWriteRecordSteps(copy)); assertOpen(); const staged = new Map(records); staged.set(copy.key, copy); assertQuota(staged, sharedAssets, collections); records.set(copy.key, copy); },
     /** @param {string} key */
     async get(key) { assertOpen(); const value = records.get(key); return value ? resolveRecordAssets(value, sharedAssets, false) : null; },
-    /** @param {string} key */
-    async getForExport(key) { assertOpen(); const value = records.get(key); return value ? resolveRecordAssets(value, sharedAssets, true) : null; },
+    /** @param {string} key @param {import('./cooperative.js').CooperativeOptions} [readOptions] */
+    async getForExport(key, readOptions) {
+      assertOpen();
+      // Capture private storage references in the entry turn. Writes replace rows
+      // and assets rather than mutate them; deletion during a gate cannot tear this snapshot.
+      const value = records.get(key), assets = new Map(sharedAssets);
+      return value ? cooperativeRead(packageReadSteps(value, assets, true), readOptions) : null;
+    },
     async list() { assertOpen(); return [...records.values()].sort((a, b) => a.key.localeCompare(b.key)).map(summaryFor); },
     /** @param {unknown} batch @param {{signal?: AbortSignal, replaceCollectionId?: string}} [batchOptions] */
     async putCollection(batch, batchOptions = {}) {
       assertOpen(); assertNotAborted(batchOptions.signal); const copy = copyCollectionBatch(batch);
+      await runCooperatively(prepareWriteBatchSteps(copy)); assertOpen(); assertNotAborted(batchOptions.signal);
       const stagedRecords = new Map(records), stagedAssets = new Map(sharedAssets), stagedCollections = new Map(collections);
       if (batchOptions.replaceCollectionId) {
         const previous = stagedCollections.get(batchOptions.replaceCollectionId);
@@ -135,14 +142,14 @@ export function createIndexedDbPersistenceAdapter(options = {}) {
     kind: "indexeddb",
     schemaVersion: authoringDatabaseVersion,
     /** @param {StoredPackageRecord} record */
-    async put(record) { const inspected=copyRecord(record);await putIndexedDbPackage(await open(),copyRecord(record, correctedFlowCellOrientation, true, obstacleContractForPackage(inspected.package), true)); },
+    async put(record) { const copy=snapshotWriteRecord(record);await runCooperatively(prepareWriteRecordSteps(copy));await putIndexedDbPackage(await open(),copy); },
     /** @param {string} key */
     async get(key) { return getIndexedDbPackage(await open(), key, false); },
-    /** @param {string} key */
-    async getForExport(key) { return getIndexedDbPackage(await open(), key, true); },
+    /** @param {string} key @param {import('./cooperative.js').CooperativeOptions} [readOptions] */
+    async getForExport(key, readOptions) { return getIndexedDbPackage(await open(), key, true, readOptions); },
     async list() { const values = await transaction(await open(), "packages", "readonly", (store) => store.getAll()); return cooperativeRead(packageListSteps(/** @type {StoredPackageRecord[]} */ (values))); },
     /** @param {unknown} batch @param {{signal?: AbortSignal, replaceCollectionId?: string}} [batchOptions] */
-    async putCollection(batch, batchOptions = {}) { const copy=copyCollectionBatch(batch);assertNotAborted(batchOptions.signal);await putIndexedDbCollection(await open(),copy,batchOptions.signal,batchOptions.replaceCollectionId);return collectionSummary(copy.collection); },
+    async putCollection(batch, batchOptions = {}) { const copy=copyCollectionBatch(batch);assertNotAborted(batchOptions.signal);await runCooperatively(prepareWriteBatchSteps(copy));assertNotAborted(batchOptions.signal);await putIndexedDbCollection(await open(),copy,batchOptions.signal,batchOptions.replaceCollectionId);return collectionSummary(copy.collection); },
     async listCollections() { return listIndexedDbCollections(await open()); },
     /** @param {string} collectionId */
     async getCollection(collectionId) { return getIndexedDbCollection(await open(),collectionId); },
@@ -160,8 +167,8 @@ export function createIndexedDbPersistenceAdapter(options = {}) {
 
 /** @param {IDBDatabase} database @param {StoredPackageRecord} record */
 function putIndexedDbPackage(database,record){return new Promise((resolve,reject)=>{const tx=database.transaction(["packages","assets","collections"],"readwrite");tx.objectStore("packages").put(record);garbageCollectIndexedDbAssets(tx);tx.oncomplete=()=>resolve(undefined);tx.onerror=()=>reject(transactionStorageError(tx,"indexeddb_transaction_failed","IndexedDB package transaction failed"));tx.onabort=()=>reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB package transaction aborted"));});}
-/** @param {IDBDatabase} database @param {string} key @param {boolean} allowStale */
-async function getIndexedDbPackage(database,key,allowStale) {
+/** @param {IDBDatabase} database @param {string} key @param {boolean} allowStale @param {import('./cooperative.js').CooperativeOptions} [readOptions] */
+async function getIndexedDbPackage(database,key,allowStale,readOptions) {
   const snapshot = await new Promise((resolve,reject) => {
     const tx=database.transaction(["packages","assets"],"readonly"),request=tx.objectStore("packages").get(key);
     const assets = new Map();
@@ -184,14 +191,14 @@ async function getIndexedDbPackage(database,key,allowStale) {
     tx.onabort=()=>reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB package transaction aborted"));
   });
   if(!snapshot.record)return null;
-  try { return await cooperativeRead(packageReadSteps(snapshot.record,snapshot.assets,allowStale)); }
-  catch(error){throw boundedStorageError(error,"storage_record_invalid","Stored authoring data is invalid");}
+  return cooperativeRead(packageReadSteps(snapshot.record,snapshot.assets,allowStale),readOptions);
 }
 /** @param {StoredPackageRecord} value @param {Map<string, SharedAssetRecord>} rawAssets @param {boolean} allowStale */
 function* packageReadSteps(value,rawAssets,allowStale){
   const record=yield* copyRecordSteps(value),assets=new Map();
   for(const ref of record.assetRefs??[]){const raw=rawAssets.get(ref.contentHash);if(raw)assets.set(ref.contentHash,copySharedAssetRecord(raw));yield;}
-  return yield* resolveRecordAssetsSteps(record,assets,allowStale);
+  // This is a private, validated transaction-snapshot copy, never adapter storage.
+  return yield* resolveRecordAssetsSteps(record,assets,allowStale,true);
 }
 /** @param {IDBDatabase} database @param {{collection:StoredCollectionRecord,packages:StoredPackageRecord[],assets:SharedAssetRecord[]}} batch @param {AbortSignal | undefined} signal @param {string | undefined} replaceCollectionId */
 function putIndexedDbCollection(database,batch,signal,replaceCollectionId){if(signal?.aborted)return Promise.reject(storageError("operation_aborted","Persistence operation was cancelled"));return new Promise((resolve,reject)=>{const tx=database.transaction(["assets","packages","collections"],"readwrite");let abortRequested=false,terminal=false;const cleanup=()=>signal?.removeEventListener("abort",cancel),safeAbort=()=>{if(abortRequested||terminal)return;abortRequested=true;try{tx.abort();}catch(error){if(!(error instanceof DOMException)||error.name!=="InvalidStateError")throw error;}},cancel=()=>{if(terminal||transactionCallbackErrors.has(tx))return;transactionCallbackErrors.set(tx,storageError("operation_aborted","Persistence operation was cancelled"));safeAbort();},terminalError=(code,message)=>transactionStorageError(tx,code,message);signal?.addEventListener("abort",cancel,{once:true});const write=()=>{for(const asset of batch.assets)tx.objectStore("assets").put(asset);for(const record of batch.packages)tx.objectStore("packages").put(record);tx.objectStore("collections").put(batch.collection);garbageCollectIndexedDbAssets(tx,safeAbort);};if(replaceCollectionId){const request=tx.objectStore("collections").get(replaceCollectionId);request.onsuccess=guardedIdbCallback(tx,()=>{const previous=request.result?copyCollection(request.result):null;if(!previous||previous.collectionId!==batch.collection.collectionId||previous.sourceProvider!==batch.collection.sourceProvider||previous.sourceId!==batch.collection.sourceId||previous.sourceVersionHash!==batch.collection.sourceVersionHash){transactionCallbackErrors.set(tx,storageError("collection_invalid","Replacement source does not match stored collection"));safeAbort();return;}for(const key of previous.packageKeys)tx.objectStore("packages").delete(key);write();},undefined,safeAbort);}else write();tx.oncomplete=()=>{terminal=true;cleanup();resolve(undefined);};tx.onerror=()=>{terminal=true;cleanup();reject(terminalError("indexeddb_transaction_failed","IndexedDB collection transaction failed"));};tx.onabort=()=>{terminal=true;cleanup();reject(terminalError("indexeddb_transaction_aborted","IndexedDB collection transaction aborted"));};});}
@@ -220,10 +227,13 @@ function* collectionListSteps(values, stored) {
   for (const value of stored) { const collection = copyCollection(value); collections.set(collection.collectionId, collection); yield /** @type {const} */ (true); }
   return collectionSummaries(records, collections);
 }
-/** @template T @param {Generator<void | true, T, unknown>} steps */
-async function cooperativeRead(steps) {
-  try { return await runCooperatively(steps); }
-  catch (error) { throw boundedStorageError(error, "storage_record_invalid", "Stored authoring data is invalid"); }
+/** @template T @param {Generator<void | true, T, unknown>} steps @param {import('./cooperative.js').CooperativeOptions} [readOptions] */
+async function cooperativeRead(steps,readOptions) {
+  try { return await runCooperatively(steps,readOptions); }
+  catch (error) {
+    if (error instanceof Error && (error.name === "AbortError" || ("code" in error && error.code === "operation_aborted"))) throw error;
+    throw boundedStorageError(error, "storage_record_invalid", "Stored authoring data is invalid");
+  }
 }
 /** @param {IDBDatabase} database @param {string} collectionId */
 function getIndexedDbCollection(database,collectionId){return new Promise((resolve,reject)=>{const tx=database.transaction(["packages","collections"],"readonly"),collectionRequest=tx.objectStore("collections").get(collectionId);let result=null;collectionRequest.onsuccess=guardedIdbCallback(tx,()=>{if(collectionRequest.result){result=copyCollection(collectionRequest.result);return;}if(!collectionId.startsWith("legacy:"))return;const packageRequest=tx.objectStore("packages").get(collectionId.slice(7));packageRequest.onsuccess=guardedIdbCallback(tx,()=>{if(packageRequest.result)result=legacyCollection(copyRecord(packageRequest.result));});});tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(transactionStorageError(tx,"indexeddb_transaction_failed","IndexedDB collection lookup failed"));tx.onabort=()=>reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB collection lookup aborted"));});}
@@ -298,20 +308,62 @@ function migrateCollectionRecord(value,oldVersion){
   throw storageError("storage_migration_invalid","Stored collection database version is unsupported");
 }
 
+/** @param {StoredPackageRecord} record @returns {StoredPackageRecord} */
+function normalizeWriteRecord(record) {
+  record.flowCellOrientation = correctedFlowCellOrientation;
+  record.obstacleContract = obstacleContractForPackage(record.package);
+  return record;
+}
+/** @param {StoredPackageRecord} record @returns {Generator<void | true, void, unknown>} */
+function* prepareWriteRecordSteps(record) {
+  yield true;
+  let encoded;
+  try { encoded = yield* canonicalJsonSteps(record.package); }
+  catch { throw storageError('storage_record_invalid','Stored package must contain canonical plain data'); }
+  yield true;
+  if (new TextEncoder().encode(encoded).byteLength > 64 * 1024 * 1024) throw storageError("storage_record_invalid", "Stored package exceeds the size limit");
+  yield true;
+  normalizeWriteRecord(record);
+}
+/** Capture every caller-owned field before the first host yield. The shared
+ * canonical owner freezes the snapshot; write steps validate even memoized trees.
+ * @param {StoredPackageRecord} record @returns {StoredPackageRecord}
+ */
+function snapshotWriteRecord(record) { return copyRecord(record,legacyFlowCellOrientation,false,legacyObstacleContract,false,true); }
+/** @param {{packages: StoredPackageRecord[]}} batch @returns {Generator<void | true, void, unknown>} */
+function* prepareWriteBatchSteps(batch) { for (const record of batch.packages) yield* prepareWriteRecordSteps(record); }
+
 /** @param {StoredPackageRecord} record @param {FlowCellOrientation} [assumedOrientation] @param {boolean} [forceOrientation] @returns {StoredPackageRecord} */
-function copyRecord(record,assumedOrientation=legacyFlowCellOrientation,forceOrientation=false,assumedContract=legacyObstacleContract,forceContract=false) {
-  const steps = copyRecordSteps(record, assumedOrientation, forceOrientation, assumedContract, forceContract);
+function copyRecord(record,assumedOrientation=legacyFlowCellOrientation,forceOrientation=false,assumedContract=legacyObstacleContract,forceContract=false,snapshotOnly=false) {
+  const steps = copyRecordSteps(record, assumedOrientation, forceOrientation, assumedContract, forceContract, snapshotOnly);
   let step = steps.next();
   while (!step.done) step = steps.next();
   return step.value;
 }
-/** Same authoritative sequence; write/transaction callers drain synchronously.
+/** Same authoritative sequence; caller-owned write snapshots and transaction
+ * callbacks drain synchronously. Only private read snapshots may await steps.
  * @param {StoredPackageRecord} record @param {FlowCellOrientation} [assumedOrientation]
- * @returns {Generator<void, StoredPackageRecord, unknown>}
+ * @returns {Generator<void | true, StoredPackageRecord, unknown>}
  */
-function* copyRecordSteps(record,assumedOrientation=legacyFlowCellOrientation,forceOrientation=false,assumedContract=legacyObstacleContract,forceContract=false) {
+function* copyRecordSteps(record,assumedOrientation=legacyFlowCellOrientation,forceOrientation=false,assumedContract=legacyObstacleContract,forceContract=false,snapshotOnly=false) {
   const selected = isPlainRecord(record) && Object.hasOwn(record, "musicalVariants");
-  const baseKeys=["key","package","packageHash","assets","sourceCache","createdAtMs","schemaVersion","writeToken",...(selected ? ["musicalVariants"] : [])],refKeys=[...baseKeys,"assetRefs"],orientedBaseKeys=[...baseKeys,"flowCellOrientation"],orientedRefKeys=[...refKeys,"flowCellOrientation"],contractBaseKeys=[...orientedBaseKeys,"obstacleContract"],contractRefKeys=[...orientedRefKeys,"obstacleContract"];if(!exactRecord(record,baseKeys)&&!exactRecord(record,refKeys)&&!exactRecord(record,orientedBaseKeys)&&!exactRecord(record,orientedRefKeys)&&!exactRecord(record,contractBaseKeys)&&!exactRecord(record,contractRefKeys))throw storageError("storage_record_invalid","Stored package record shape is invalid");const key=valueFor(record,"key"),packageValue=valueFor(record,"package"),packageHash=valueFor(record,"packageHash"),createdAtMs=valueFor(record,"createdAtMs"),writeToken=valueFor(record,"writeToken"),storedOrientation=valueFor(record,"flowCellOrientation"),flowCellOrientation=forceOrientation||storedOrientation===undefined?assumedOrientation:storedOrientation,storedContract=valueFor(record,"obstacleContract"),obstacleContract=forceContract||storedContract===undefined?assumedContract:storedContract;if(typeof key!=="string"||!key||key.length>1024||!isPlainRecord(packageValue)||typeof packageHash!=="string"||!/^sha256:[0-9a-f]{64}$/u.test(packageHash)||!Number.isSafeInteger(createdAtMs)||Number(createdAtMs)<0||typeof writeToken!=="string"||writeToken.length>128||(flowCellOrientation!==correctedFlowCellOrientation&&flowCellOrientation!==legacyFlowCellOrientation)||(obstacleContract!==currentObstacleContract&&obstacleContract!==legacyObstacleContract))throw storageError("storage_record_invalid","Stored package record values are invalid");let encoded;try{encoded=yield* canonicalJsonSteps(packageValue);}catch{throw storageError("storage_record_invalid","Stored package must contain canonical plain data");}if(new TextEncoder().encode(encoded).byteLength>64*1024*1024)throw storageError("storage_record_invalid","Stored package exceeds the size limit");const result={ key, package: /** @type {Record<string, unknown>} */ (cloneData(packageValue)), packageHash, assets: copyAssets(valueFor(record,"assets")), sourceCache: copyAssets(valueFor(record,"sourceCache")), createdAtMs, schemaVersion: authoringDatabaseVersion, writeToken, flowCellOrientation, obstacleContract, ...(selected ? { musicalVariants: cloneData(validateMusicalVariantPackageBinding(valueFor(record,"musicalVariants"), packageValue, packageHash)) } : {}) };const refs=valueFor(record,"assetRefs");return refs===undefined?result:{...result,assetRefs:copyAssetRefs(refs)}; }
+  const baseKeys=["key","package","packageHash","assets","sourceCache","createdAtMs","schemaVersion","writeToken",...(selected ? ["musicalVariants"] : [])],refKeys=[...baseKeys,"assetRefs"],orientedBaseKeys=[...baseKeys,"flowCellOrientation"],orientedRefKeys=[...refKeys,"flowCellOrientation"],contractBaseKeys=[...orientedBaseKeys,"obstacleContract"],contractRefKeys=[...orientedRefKeys,"obstacleContract"];if(!exactRecord(record,baseKeys)&&!exactRecord(record,refKeys)&&!exactRecord(record,orientedBaseKeys)&&!exactRecord(record,orientedRefKeys)&&!exactRecord(record,contractBaseKeys)&&!exactRecord(record,contractRefKeys))throw storageError("storage_record_invalid","Stored package record shape is invalid");const key=valueFor(record,"key"),packageValue=valueFor(record,"package"),packageHash=valueFor(record,"packageHash"),createdAtMs=valueFor(record,"createdAtMs"),writeToken=valueFor(record,"writeToken"),storedOrientation=valueFor(record,"flowCellOrientation"),flowCellOrientation=forceOrientation||storedOrientation===undefined?assumedOrientation:storedOrientation,storedContract=valueFor(record,"obstacleContract"),obstacleContract=forceContract||storedContract===undefined?assumedContract:storedContract;if(typeof key!=="string"||!key||key.length>1024||!isPlainRecord(packageValue)||typeof packageHash!=="string"||!/^sha256:[0-9a-f]{64}$/u.test(packageHash)||!Number.isSafeInteger(createdAtMs)||Number(createdAtMs)<0||typeof writeToken!=="string"||writeToken.length>128||(flowCellOrientation!==correctedFlowCellOrientation&&flowCellOrientation!==legacyFlowCellOrientation)||(obstacleContract!==currentObstacleContract&&obstacleContract!==legacyObstacleContract))throw storageError("storage_record_invalid","Stored package record values are invalid");let packageCopy;
+  if(snapshotOnly) {
+    try { packageCopy=/** @type {Record<string, unknown>} */ (snapshotCanonicalData(packageValue)); }
+    catch { throw storageError("storage_record_invalid","Stored package must contain canonical plain data"); }
+  } else {
+    let encoded;try{encoded=yield* canonicalJsonSteps(packageValue);}catch{throw storageError("storage_record_invalid","Stored package must contain canonical plain data");}
+    yield true;
+    if(new TextEncoder().encode(encoded).byteLength>64*1024*1024)throw storageError("storage_record_invalid","Stored package exceeds the size limit");
+    yield true;
+    packageCopy=/** @type {Record<string, unknown>} */ (cloneData(packageValue));
+    yield true;
+  }
+  const assetCopies=copyAssets(valueFor(record,"assets"));
+  yield true;
+  const sourceCopies=copyAssets(valueFor(record,"sourceCache"));
+  yield true;
+  const result={ key, package: packageCopy, packageHash, assets: assetCopies, sourceCache: sourceCopies, createdAtMs, schemaVersion: authoringDatabaseVersion, writeToken, flowCellOrientation, obstacleContract, ...(selected ? { musicalVariants: cloneData(validateMusicalVariantPackageBinding(valueFor(record,"musicalVariants"), packageValue, packageHash)) } : {}) };const refs=valueFor(record,"assetRefs");return refs===undefined?result:{...result,assetRefs:copyAssetRefs(refs)}; }
 /** @param {StoredPackageRecord} record */
 function summaryFor(record) { const packageId=valueFor(record.package,"packageId"),songName=valueFor(record.package,"songName"),source=valueFor(record.package,"source"),difficulty=isPlainRecord(source)?valueFor(source,"difficulty"):"";return deepFreeze({ key: record.key, packageId: typeof packageId==="string"?packageId:"", packageHash: record.packageHash, songName: typeof songName==="string"?songName:"", difficulty: typeof difficulty==="string"?difficulty:"", createdAtMs: record.createdAtMs, assetCount: record.assets.length, sourceCacheCount: record.sourceCache.length }); }
 /** @param {Map<string, StoredPackageRecord>} records */
@@ -333,7 +385,7 @@ function copyCollection(value,assumedOrientation=legacyFlowCellOrientation,force
 /** @param {unknown} value @param {number} maximum */
 function copyStringArray(value,maximum){if(!Array.isArray(value)||Object.getPrototypeOf(value)!==Array.prototype||value.length>maximum)throw storageError("storage_record_invalid","Stored string array is invalid");const result=[];for(let index=0;index<value.length;index+=1){const descriptor=Object.getOwnPropertyDescriptor(value,String(index));if(!descriptor||!("value" in descriptor)||typeof descriptor.value!=="string"||!descriptor.value||descriptor.value.length>1024)throw storageError("storage_record_invalid","Stored string array value is invalid");result.push(descriptor.value);}return result;}
 /** Empty references permit no-audio binary imports; conversion still requires shared audio. @param {unknown} batch */
-function copyCollectionBatch(batch){if(!exactRecord(batch,["collection","packages","assets"]))throw storageError("storage_record_invalid","Collection batch shape is invalid");const packageEntries=denseDataArray(valueFor(batch,"packages"),8);if(!packageEntries)throw storageError("storage_record_invalid","Collection batch packages are invalid");const inspectedPackages=packageEntries.map((record)=>copyRecord(/** @type {StoredPackageRecord} */(record)));const collectionContract=inspectedPackages.length>0&&inspectedPackages.every((record)=>obstacleContractForPackage(record.package)===currentObstacleContract)?currentObstacleContract:legacyObstacleContract;const collection=copyCollection(valueFor(batch,"collection"),correctedFlowCellOrientation,true,collectionContract,true),assets=copySharedAssets(valueFor(batch,"assets"));if(packageEntries.length!==collection.packageKeys.length)throw storageError("storage_record_invalid","Collection batch packages are invalid");const packages=packageEntries.map((record,index)=>copyRecord(/** @type {StoredPackageRecord} */(record),correctedFlowCellOrientation,true,obstacleContractForPackage(inspectedPackages[index].package),true));const hashes=new Set(assets.map((asset)=>asset.contentHash));for(let index=0;index<packages.length;index+=1){if(packages[index].key!==collection.packageKeys[index]||!packages[index].assetRefs||packages[index].assetRefs.some((ref)=>!hashes.has(ref.contentHash)))throw storageError("storage_record_invalid","Collection batch references are invalid");}return {collection,packages,assets};}
+function copyCollectionBatch(batch){if(!exactRecord(batch,["collection","packages","assets"]))throw storageError("storage_record_invalid","Collection batch shape is invalid");const packageEntries=denseDataArray(valueFor(batch,"packages"),8);if(!packageEntries)throw storageError("storage_record_invalid","Collection batch packages are invalid");const inspectedPackages=packageEntries.map((record)=>snapshotWriteRecord(/** @type {StoredPackageRecord} */(record)));const collectionContract=inspectedPackages.length>0&&inspectedPackages.every((record)=>obstacleContractForPackage(record.package)===currentObstacleContract)?currentObstacleContract:legacyObstacleContract;const collection=copyCollection(valueFor(batch,"collection"),correctedFlowCellOrientation,true,collectionContract,true),assets=copySharedAssets(valueFor(batch,"assets"));if(packageEntries.length!==collection.packageKeys.length)throw storageError("storage_record_invalid","Collection batch packages are invalid");const packages=inspectedPackages;const hashes=new Set(assets.map((asset)=>asset.contentHash));for(let index=0;index<packages.length;index+=1){if(packages[index].key!==collection.packageKeys[index]||!packages[index].assetRefs||packages[index].assetRefs.some((ref)=>!hashes.has(ref.contentHash)))throw storageError("storage_record_invalid","Collection batch references are invalid");}return {collection,packages,assets};}
 /** Derive persistence provenance from package truth; a source stamp alone is never authority. @param {Record<string, unknown>} packageValue @returns {ObstacleContract} */
 function obstacleContractForPackage(packageValue){
   const schemaId=valueFor(packageValue,"schemaId"),schemaVersion=valueFor(packageValue,"schemaVersion"),packageVersion=valueFor(packageValue,"packageVersion");
@@ -372,7 +424,7 @@ function resolveRecordAssets(record,assets,allowStale){
   const steps=resolveRecordAssetsSteps(record,assets,allowStale);let step=steps.next();while(!step.done)step=steps.next();return step.value;
 }
 /** @param {StoredPackageRecord} record @param {Map<string, SharedAssetRecord>} assets @param {boolean} allowStale */
-function* resolveRecordAssetsSteps(record,assets,allowStale){const copy=yield* copyRecordSteps(record);const schema=valueFor(copy.package,"schemaId"),version=valueFor(copy.package,"schemaVersion");if(!allowStale&&[1,2,3,4].some((candidate)=>schema===`aerobeat.song-package.v${candidate}`&&version===candidate))throw storageError("spawn_timing_reimport_required","Stored package predates hash-bound source spawn timing and must be reimported");if(!allowStale&&schema==="aerobeat.song-package.v6"&&version===6){const storedCharts=Array.isArray(copy.package.charts)?copy.package.charts:null;const storedFlow=storedCharts?.find((chart)=>isPlainRecord(chart)&&valueFor(chart,"mode")==="flow")??undefined;if(storedFlow&&valueFor(storedFlow,"rulesetId")!==flowCollidersRulesetId)throw storageError("flow_grid_reimport_required","Stored package binds the retired Flow Grid ruleset and must be reimported for playback");}if(!allowStale&&copy.obstacleContract===legacyObstacleContract)throw storageError("flow_obstacle_reimport_required","Stored package lacks source-faithful Flow obstacle geometry and must be reimported");if(!allowStale&&copy.flowCellOrientation===legacyFlowCellOrientation)throw storageError("flow_orientation_reimport_required","Stored package uses the legacy Flow orientation and must be reimported");if(!allowStale&&notePaletteContractForPackage(copy.package)===priorNotePaletteContract)throw storageError("note_palette_reimport_required","Stored package predates explicit note palette provenance and must be reimported");if(!allowStale&&schema==="aerobeat.song-package.v5"&&version===5)throw storageError("flow_colliders_reimport_required","Stored package predates explicit flow_colliders_v1 authoring and must be reimported");if(!allowStale&&hasLegacyCrossedGuard(copy.package))throw storageError("crossed_guard_reimport_required","Stored package binds retired crossed-guard chart/trace evidence and must be reimported");if(!copy.assetRefs?.length)return copy;const resolved=[...copy.assets];const paths=new Set(resolved.map((entry)=>entry.path));for(const ref of copy.assetRefs){const asset=assets.get(ref.contentHash);if(!asset||paths.has(ref.path))throw storageError("storage_record_invalid","Stored shared asset is unavailable");paths.add(ref.path);resolved.push({path:ref.path,bytes:Uint8Array.from(asset.bytes)});}return {...copy,assets:resolved};}
+function* resolveRecordAssetsSteps(record,assets,allowStale,ownedCopy=false){const copy=ownedCopy?record:yield* copyRecordSteps(record);const schema=valueFor(copy.package,"schemaId"),version=valueFor(copy.package,"schemaVersion");if(!allowStale&&[1,2,3,4].some((candidate)=>schema===`aerobeat.song-package.v${candidate}`&&version===candidate))throw storageError("spawn_timing_reimport_required","Stored package predates hash-bound source spawn timing and must be reimported");if(!allowStale&&schema==="aerobeat.song-package.v6"&&version===6){const storedCharts=Array.isArray(copy.package.charts)?copy.package.charts:null;const storedFlow=storedCharts?.find((chart)=>isPlainRecord(chart)&&valueFor(chart,"mode")==="flow")??undefined;if(storedFlow&&valueFor(storedFlow,"rulesetId")!==flowCollidersRulesetId)throw storageError("flow_grid_reimport_required","Stored package binds the retired Flow Grid ruleset and must be reimported for playback");}if(!allowStale&&copy.obstacleContract===legacyObstacleContract)throw storageError("flow_obstacle_reimport_required","Stored package lacks source-faithful Flow obstacle geometry and must be reimported");if(!allowStale&&copy.flowCellOrientation===legacyFlowCellOrientation)throw storageError("flow_orientation_reimport_required","Stored package uses the legacy Flow orientation and must be reimported");if(!allowStale&&notePaletteContractForPackage(copy.package)===priorNotePaletteContract)throw storageError("note_palette_reimport_required","Stored package predates explicit note palette provenance and must be reimported");if(!allowStale&&schema==="aerobeat.song-package.v5"&&version===5)throw storageError("flow_colliders_reimport_required","Stored package predates explicit flow_colliders_v1 authoring and must be reimported");if(!allowStale&&hasLegacyCrossedGuard(copy.package))throw storageError("crossed_guard_reimport_required","Stored package binds retired crossed-guard chart/trace evidence and must be reimported");if(!copy.assetRefs?.length)return copy;const resolved=[...copy.assets];const paths=new Set(resolved.map((entry)=>entry.path));for(const ref of copy.assetRefs){const asset=assets.get(ref.contentHash);if(!asset||paths.has(ref.path))throw storageError("storage_record_invalid","Stored shared asset is unavailable");paths.add(ref.path);resolved.push({path:ref.path,bytes:Uint8Array.from(asset.bytes)});yield true;}return {...copy,assets:resolved};}
 /** Inspect old signed evidence without rewriting its hash-bound package bytes. @param {Record<string,unknown>} packageValue */
 function hasLegacyCrossedGuard(packageValue){
   const charts=valueFor(packageValue,"charts");

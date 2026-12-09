@@ -1,7 +1,7 @@
 // @ts-check
 
 import { canonicalJson, canonicalJsonSteps, cloneData, deepFreeze, isPlainRecord, prefixedSha256 } from "./canonical.js";
-import { runCooperatively } from "./cooperative.js";
+import { runCooperatively, contentCheckpoint } from "./cooperative.js";
 import { normalizeConverterProfile } from "./converter-profile.js";
 import { supportedModifiers } from "./definitions.js";
 import { exportAuthoredPackage, readAuthoredPackageExport } from "./export.js";
@@ -358,8 +358,16 @@ export function createAeroWebContentAuthoringService(options = {}) {
     async deletePackage(handle) { assertOpen(); return persistence.delete(keyFor(handle)); },
     async estimateStorage() { assertOpen(); return persistence.estimate(); },
     async migrateStorage() { assertOpen(); return persistence.migrate(); },
-    /** @param {Readonly<Record<string, unknown>> | string} handle */
-    async exportPackage(handle) { assertOpen(); const key=keyFor(handle);const record=await persistence.getForExport(key);assertOpen();if(!record)throw authoringError("package_not_found","Authored package was not found");const exported = await exportAuthoredPackage({package:record.package,packageHash:record.packageHash,assets:record.assets,...(Object.hasOwn(record,"musicalVariants")?{musicalVariants:record.musicalVariants}:{})}); return deepFreeze({ fileName: exported.fileName, mediaType: exported.mediaType, byteLength: exported.byteLength, bytes: Uint8Array.from(exported.bytes) }); },
+    /** @param {Readonly<Record<string, unknown>> | string} handle @param {import('./cooperative.js').CooperativeOptions} [workOptions] */
+    async exportPackage(handle, workOptions = {}) {
+      assertOpen(); const key=keyFor(handle);await contentCheckpoint(workOptions);assertOpen();
+      const record=await persistence.getForExport(key,workOptions);assertOpen();
+      if(!record)throw authoringError("package_not_found","Authored package was not found");
+      const exported = await exportAuthoredPackage({package:record.package,packageHash:record.packageHash,assets:record.assets,...(Object.hasOwn(record,"musicalVariants")?{musicalVariants:record.musicalVariants}:{})},workOptions);
+      assertOpen();await contentCheckpoint(workOptions);assertOpen();
+      // Export owns this fresh buffer; another full native copy adds no privacy.
+      return deepFreeze({ fileName: exported.fileName, mediaType: exported.mediaType, byteLength: exported.byteLength, bytes: exported.bytes });
+    },
     getCapabilities() { return deepFreeze({ providerNeutralSourceInput: true, conversionWorker: worker.kind === "worker", inlineWorkerFallback: worker.kind === "inline", cancellation: true, localPersistence: true, indexedDb: persistence.kind === "indexeddb", packageExport: true, sharedArrayBufferRequired: false, sourceCacheOptional: true }); },
     destroy() { if (destroyed) return; destroyed = true; active?.abort.abort(); active = null; if (ownsWorker) worker.destroy(); if (ownsPersistence) persistence.destroy(); listeners.clear(); snapshot = makeSnapshot(`destroyed-${sequence}`, "cancelled", snapshot.progress, snapshot.sourceId, snapshot.sourceVersionHash, snapshot.difficultyId, "service_destroyed", "Authoring service is destroyed", null); }
   };

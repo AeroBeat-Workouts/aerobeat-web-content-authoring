@@ -71,7 +71,7 @@ Public operations:
 - `readAsset(handle, path)`
 - `estimateStorage()` / `migrateStorage()`
 - `importPackage(bytes, {signal}?)` imports one existing `AEROPKG1` metadata-v1/v2 container into an atomic library collection without conversion. It returns `{collection, packages, defaultPackage}`, matching batch conversion. Input is a `Uint8Array`; strict song-package v6, framing, asset hashes, package hash and optional sidecar binding must validate before writing.
-- `exportPackage(handle)`
+- `exportPackage(handle, { signal?, beforeContentWork? }?)`
 - `getCapabilities()` / `destroy()`
 
 The root module also exports the immutable consumer contract constants `authoredPackageSchemaId`, `authoredPackageSchemaVersion`, `authoredPackageVersion`, `flowChartSchemaId`, `flowChartSchemaVersion`, `flowCollidersRulesetId` (sole Flow ruleset), `flowGridRulesetId` (retired historical ID, exported only to recognize pre-rename stored bytes), and `flowRulesetVariants`. Consumers must compare exact values rather than infer support from package age, chart mode, beat content, or a missing field.
@@ -176,11 +176,31 @@ never write persistence or transfer audio. They remain independent of conversion
 job cancellation; destroying an owned adapter terminates its pending Workers.
 
 The Window independently validates preview results and binds unchanged source,
-Flow, audio, sets and chart/trace identities before returning them. Preview-only
-canonical serialization yields host tasks within the existing serializer; generic
-validation/write callers still drain it synchronously. IndexedDB package/list
-reads normalize cooperatively **after** their atomic readonly snapshot completes.
-Write validation, upgrades and transaction callbacks keep their existing timing.
+Flow, audio, sets and chart/trace identities before returning them. Preview and
+async export canonical serialization use the existing generator and MessageChannel
+scheduler with an 8 ms traversal target. Public `canonicalJson(value)` stays synchronous.
+IndexedDB package/list reads normalize cooperatively **after** their atomic readonly
+snapshot completes. Writes capture caller-owned input before yielding, then validate
+and prepare their private snapshot cooperatively; live transaction callbacks and
+upgrades never await or yield. Private validated read/write values are not copied twice.
+
+`exportPackage(handle, options?)`, `exportAuthoredPackage(record, options?)` and
+`inspectAuthoredPackageExport(bytes, options?)` accept `{ signal?, beforeContentWork? }`.
+The optional callback is `(signal?: AbortSignal) => void | Promise<void>`.
+After synchronous input capture, it runs before the first cooperative CPU chunk,
+after every host-task yield, and at export phase boundaries.
+The host may await its existing content-work gate there. The SDK has no XR policy.
+Cancellation is checked before and after the callback and between traversal chunks;
+it rejects with `code: "operation_aborted"` (export scheduler errors use `name: "AbortError"`).
+A waiting callback must honor its supplied signal if it needs immediate cancellation.
+Caller-owned package/sidecar/asset snapshots are captured before the first await,
+without invoking accessors. Known deep-frozen data from the existing freeze helper
+can be shared safely; a caller's shallow freeze is not trusted. Independent export
+buffers never alias persistence. Native snapshot copies, encode/decode/parse, sorting,
+allocation and hash primitives are not preemptible:8ms is not a hard task-time bound.
+`node scripts/validate-cooperative-export.js` checks full four-chart production-conversion
+byte/hash parity against the old synchronous serializer/framing, actual host-task
+interleave, snapshot privacy and abort/retry. These remain source checks, not Quest proof.
 Musical knee annotations still bake freshly against the regenerated root; selected
 and v1–v4 musical codec behavior is unchanged.
 
