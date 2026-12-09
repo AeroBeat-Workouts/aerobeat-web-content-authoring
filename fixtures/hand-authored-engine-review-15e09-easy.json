@@ -1,0 +1,19 @@
+{
+  "authorship": "hand-authored engine review; not generator output or detector acceptance",
+  "sourcePackageHash": "sha256:abd356eaecea29da3350375057cc33817be14e84601b768709bc60f2ab0a7083",
+  "sourceId": "15e09",
+  "sourceVersionHash": "83257b769e0a8e00f607a88438ed6e4f1ae83b18",
+  "lateJudgementMs": 1000,
+  "policy": {"cueLeadMs":2400,"recoveryMs":1200,"maximumShiftMs":0,"minimumSpacingMs":2401,"beatStep":0.25},
+  "mixed": [
+    {"id":"burn-house-manual-boxing","authoredBeat":209.5},
+    {"id":"burn-house-manual-flow","authoredBeat":260}
+  ],
+  "ninety": [
+    {"id":"burn-house-manual-left","authoredBeat":215},
+    {"id":"burn-house-manual-right","authoredBeat":254}
+  ],
+  "stanceActions": [
+    {"id":"burn-house-manual-right-front","authoredBeat":212,"targetStance":"right-front"}
+  ]
+}

@@ -1,0 +1,34 @@
+# Mixed plus canonical knee producer union
+
+Status: complete source intake with one unrelated missing-fixture suite gap; approved directly December 5, 11:27 ET.
+Owner: delegated coder 6ce. Producer Bead: aerobeat-web-content-authoring-4jh.
+Root Bead: aerobeat-web-assembly-zffk.3.58.3.
+Root plan: /home/derrick/.dsh/projects/aerobeat/aerobeat-web-assembly-menu-integration/.plans/2026-12-02-round5-real-menu.md.
+
+## Decision and next check
+Apply exact source-owner canonical knee hunks a3ba597afb4794e18e4739be8caa78f92e89597c and e6b1cf8296e126edfb4259de5fc2f6d81283959d on detached 7bf1625d65e0e8396894aacb64148f811228f94f. Retain approved stronger persisted-cache test changes from 4b04a82eabbdf25dedc5d53881baa24435c004ed. All scoped real positive/cached/persistence and Mixed planner/codec checks now pass using Parent-authorized existing public dependencies. Next: Parent intake of the local commit and real Root tuple validation; no source publication is authorized.
+
+## Scope and boundary
+Own worktree only: /home/derrick/.dsh/projects/aerobeat/.mixed-knee-authoring-6ce. Canonical main starts d5007521; all foreign trees/heads/branches are read-only. Base dcdc470 to 7bf service/export/persistence delta is empty. Preserve the full Mixed annotations/planner/index exports/v3 chain. The canonical helper emits inert Mixed transitions plus knees; it does not preserve/rebake global Mixed, heading or stance schedules after changed hashes. Root ED owns the fresh-analysis handoff at both assembly cached call sites. No new planner, generic shim, validation gate, private bootstrap, SDK/content/input/renderer edits, browser/build/fleet/paid work or source publication. Local explicit owned source/test/docs/plan commit only. Beads normal Dolt push/readback is approved.
+
+## Tasks
+1. Complete: read canonical README, Root current plan, package scripts and donor runtime/test hunks; inspect status/worktree policy; create isolated detached worktree and claim/push/read back producer Bead.
+2. Complete: exact canonical runtime and approved tests applied cleanly. Service blob equals e6b1cf8; new helper equals a3ba597; positive test equals a3ba597 and cached persisted-source test equals 4b04a82. Existing Mixed transport/planner/annotations/index/v3 files are unchanged.
+3. Complete with explicit suite gap: normal source checks and actual positive/cached/persistence checks pass. npm run test:unit stops only at missing unrelated 54510 ZIP (script30 of34); remaining4 scripts pass separately. Initial npm installation failed at out-of-scope default npm cache. Parent explicitly authorized reuse of already-existing public dependencies via an own ignored node_modules symlink; no npm/cache retry or foreign write. No installed acceptance is claimed; screenshots N/A for source-only nonvisual intake.
+4. Complete: README documents API/boundary; results below record actual tests and limits. Source union is local commit25244b18e97fd3b072eb0c32eea1f9096a412c01. Final results are a separate local documentation checkpoint; normal producer closure/push/readback and exact final commit/tree are reported to Parent.
+
+## Results
+Startup: canonical main d500752 with only pre-existing untracked .beads.gate.lock. Owned worktree clean at exact 7bf. No tracked AGENTS.md in producer; no parent project AGENTS.md discovered in direct ancestor checks. Normal producer Bead claimed as mixed-knee-authoring-6ce and Dolt push/readback succeeded.
+
+Initial validation: syntax/static checks and exact donor comparisons passed. check:contract and annotations initially could not load dependencies after the npm-cache denial. Parent then explicitly authorized an own ignored node_modules symlink to canonical authoring's already-existing public dependencies. No denied npm/cache operation was retried; no foreign dependencies were modified.
+
+Final actual results (December5 ~11:35 ET):
+- `npm run check`: PASS all6 checks, including TypeScript and package contract.
+- `npm run test:unit`: first29 scripts PASS, covering Mixed/heading/stance v3, knee planner/annotations, v1/v2 export codec, annotation binding, conversion, cached reprocess, service atomicity, memory and fake IndexedDB. Script30 (`validate-collection-reimport-source.js`) stops before assertions because `/tmp/aerobeat-54510-f5c04797fe0831741adec66ce5386971153919d4.zip` is missing. No whole-suite PASS claim. Remaining4 scripts run separately and PASS: local reimport, simultaneous leans, obstacle duration, canonical footprints. Thus33/34 unit scripts pass;1 unavailable fixture.
+- `node scripts/validate-real-positive-import-musical-knees.js`: PASS actual6b55 archive and original analysis; one68s cue per left/both/right alternative; Flow449 and Boxing280 ordinary events retained; wrong Info/difficulty rollback; export/import/reload. Source version e855d1a7b17904322aa3ebaf3bb002421bce568a; package sha256:e12346952de642933c05eb679b4b36de976f67f85ebdfa1a26730156fa35430e.
+- `node scripts/validate-real-cached-knee-reprocess.js`: PASS persisted-source metadata rehydration,6b55 positive and all5 zero15e09 difficulties; fresh changed-root binding, stale/missing clear controls, stricter full-window zero, wrong source/audio refusal, unchanged persisted package/sidecar.6b55 fresh root sha256:421959df40e45348b917441fa0bdbc8e83fe0f04217153a8bf7775849ddb9953.
+- `node scripts/validate-real-import-musical-knees.js`: PASS actual15e09 intentional zero-cue import, unchanged charts, roundtrip and audio/version rollback.
+- `node scripts/validate-real-package-import.js`: PASS real-audio/synthetic-chart fixture against actual memory and fake IndexedDB adapters, metadata-v1/v2, direct put/export,3 direct-put and5 import negative cases, reload and distinct sidecar transport identity. Not real chart or installed acceptance.
+- Syntax and `git diff --check`: PASS. Runtime helper/service and retained positive/cached script donor blobs remain exact. Existing Mixed annotations/planner/index/export/persistence have empty delta from7bf.
+
+Actual dependency/oracle limits: ignored own node_modules symlink resolves canonical public dependencies. Canonical content HEAD471902d3511058cf6669f3575ffab976c6fc74ef; contracts f697c873c0715ad994af98e89d8626964cfab3da; vendor4c5d08d71d261e1eff6d8e26dd8bd1785da603ae; hash60de87b9b1b54c852dae79feb1162a7bd8c04fe6. The retained positive/cached scripts additionally explicitly import historical C19 content29466239508c0d3cf668fc7769921908a31e0cb8/tree2161e696cde98ceb4a387b94fb129fd352c53b0a and original assembly metadata helper. No API mismatch occurred. These are actual source-integration results, NOT proof of the future Root tuple, real browser, scoring or physical calibration. Parent owns that next boundary. No build/browser/fleet/publication ran. All3 background test jobs collected. Canonical main remains exactly d5007521baed89561695f39f349fd82b746b4224; all foreign source untouched.

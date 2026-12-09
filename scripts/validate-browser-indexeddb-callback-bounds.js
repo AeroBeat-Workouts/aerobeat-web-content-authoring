@@ -26,6 +26,9 @@ const server = createServer((request, response) => {
     if (rewritten === source) { response.writeHead(500).end("Declared contract import was not found"); return; }
     response.end(rewritten); return;
   }
+  if (pathname === "/src/musical-variant-annotations.js" || pathname === "/src/musical-variant-planner.js" || pathname === "/src/import-musical-knees.js") {
+    response.end(readFileSync(path, "utf8").replace('from "@aerobeat/web-contracts/authored-timing"', 'from "/node_modules/@aerobeat/web-contracts/src/authored-timing.js"')); return;
+  }
   createReadStream(path).pipe(response);
 });
 await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", () => resolve(undefined)); });

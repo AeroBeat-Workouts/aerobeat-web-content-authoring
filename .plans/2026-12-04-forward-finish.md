@@ -1,0 +1,18 @@
+# Directional songs finish facing forward
+
+Status: implementation and parent source QA passed; ready for generator intake. Code df569f5ecb17935d5845b0fd56dda211d1c2b494 pushed. Owner Lead71; Coordinator pico/session-43415b9f-d800-4133-977e-393b093a76a8. Beads aerobeat-web-assembly-vzbl.7(parent)/.7.1(coder) in assembly ledger.
+
+## Decision
+
+Derrick06:53 ET through C4 requires every90°/360° song to end facing12 o'clock. The last turn must return to12 before the end, preserving90° clock10..2 and360° adjacent30° steps. Initial heading remains12. Mixed and knees do not change.
+
+Use latest owned authoring4bade49, retaining the current knee/store implementation. Keep the canonical heading order and existing closed annotation contracts. The smallest safe change is to retain only the prefix ending at12: omit an unfinished trailing excursion. Ninety completes each four-step excursion; full-circle completes each twelve-step rotation. With too few safe musical opportunities, stayforward rather than manufacture a cue. Never add chart-gap evidence, shift beyond policy, cross reservations, jump multiple lanes or force a reset at song end. Directional cuts must be strictly before durationMs even when recoveryMs=0. No package/schema/version/store/cache/runtime/deployment change. Previously stored bytes remain unchanged; the generator owner must consume the new planner pin for new generation.
+
+## Execution and acceptance
+
+1. Complete: checkpoint5b940c2 pushed before code; direct coder b9d7c398-5c9c-427f-af39-e4918748094e verified running06:58. It changed only the planner and existing focused test, then pushed df569f5. Parent owns README, existing export fixture and docs/QA.
+2. Complete: focused cases cover0..13 ninety and0..37 full-circle opportunities, complete/incomplete/multiple cycles, blocked/touching reservations, zero recovery exactlyat/beyond/immediatelybeforeend, canonical timing/provenance prefix, adjacent steps/range, determinism/reordered inputs/no mutation. First new regression failed on one ninety opportunity before the production change. Existing Mixed/knee behavior remains unchanged.
+3. Complete: parent bash299 exit0 ran validate-musical-variant-planner.js, validate-musical-variant-export.js, validate-musical-variant-annotations.js, validate-musical-knee-planner.js, validate-musical-knee-annotations.js, npm run check and git diff --check. Actual public13-candidate bake through closed validation and two-difficulty audio-attached AEROPKG1 export/rebinding passed: directional12turns endforward before60s; Mixed keeps13. Existing exactv1 byte identity/v2 closure and163 malformed knee cases pass. Source-only synthetic fixture evidence, screenshot N/A; no fresh music inference/runtime/device acceptance. Full producer unit/real suites not rerun: known missing54510/9a0c ZIP gaps remain. No extra framework/browser gate; stop verification.
+4. Complete source deliverables: README/umbrella revision7/native ninety-vr and full-circle-vr expectations updated; original tracker172884 remains0/6 with all evidence levels preserved. Coder native scope b9d7c398-5c9c-427f-af39-e4918748094e keys ninety-finish/full-circle-finish2/2source-only PASS; actual actor closed only.7.1/Dolt pushed after parent QA. Commit/push explicit parent files and hand stable source pin to C4/generator. Generator intake, fresh generation and installed/device acceptance remain separate; do not treat cached pre-change output as satisfying the new rule.
+
+V4 review controls are already complete at88f78945; SVG integration/publication still waits Derrick's files. Do not publish provisional artwork while doing this planner slice.

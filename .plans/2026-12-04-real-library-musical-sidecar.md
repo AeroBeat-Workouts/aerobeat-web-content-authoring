@@ -1,0 +1,60 @@
+# Preserve musical sidecars through the real library
+
+## Current status — authoring child complete; parent paired QA PASS
+
+Parent reported paired QA PASS at 04:56 ET on unchanged authoring product addf683db9f8b05b0e89eb025d672ff97a5bdd4c. This is source/browser integration evidence, not guarded client Start or installed acceptance. Child aerobeat-web-assembly-vzbl.5.1 is approved for closure by actual actor ecbdbe7e-7eb0-471e-bfcd-ca35dafc4be8; parent .5 stays open for C19's guarded Start.
+
+Parent-supplied evidence (not rerun by this coder):
+- Jobs239/240/241: paired content checks, full normal unit suite, existing browser secure127/insecureTailscale all exit0. Resolver stubs replaced with actual service.importPackage → list/getCollection → loadPackage handle → actual resolver. Browser destroys/reopens real IndexedDB, asserts storage indexeddb, exact archive/sidecar/audio and zero console noise.
+- Job243: retained7eb package, real429500-byte archive, three profiles: import/store/select/export/load/reload PASS.
+- Job246: all six normal/VR hand-profile/scoring cases use real service collections and real29s audio; all77 reservations and19 normal notes retained, one hit/no duplicate, identical score identities. Analysis, geometry and gear remain synthetic.
+- Parent source review found no in-scope blocker. No new code, tests or reruns for this closure. Authoring fixture gaps recorded below remain unchanged; these separate paired-content passes do not erase them.
+
+Next executable check is C19's real guarded Start under parent .5. Do not treat this child closure as permission to close the parent feature or claim installed/physical acceptance.
+
+## Approved scope and observed failure
+
+Coordinator pico/session-43415b9f-d800-4133-977e-393b093a76a8 approved this slice04:22 ET Dec4. C19 found that real authoring1af storage rejects musicalVariants and service load/export loses it, emitting metadata-v1. The assembly currently accepts source ZIPs, not exported binary packages. Previous direct binary-loader tests used a resolver stub and did not cover this real store.
+
+Owner: Lead71ffe928. Bead aerobeat-web-assembly-vzbl.5, discovered from closed transport.3. Base authoring1af797f in this private worktree; paired content543b035 in ../.mixed-real-store-content. Current0.1.3 stays frozen. This is source delivery for the next integration, not installed acceptance.
+
+## Smallest product change
+
+1. Add service.importPackage(bytes, options?) for existing AEROPKG1 metadata-v1/v2 bytes. Reuse existing framing/asset-hash inspection and strict song-package-v6 validation. Return the same collection/packages/defaultPackage shape as convertAllStandardAndPersist, using genuine stored handles and existing collection mechanisms. Do not reconvert chart events or invent source provenance.
+2. Permit an optional validated musicalVariants value in stored records. Preserve exact binding, phases and IDs through copying, real Memory/IndexedDB storage, service.loadPackage and service.exportPackage. Keep absent-sidecar records and ordinary metadata-v1 behavior unchanged. Reuse existing musical binding validator; no schema relaxation, new cache, second store or endpoint.
+3. Select the actual persisted library collection, load its exported bytes through content runtime using the actual service as resolver, and compose the normal/VR knee profile. No fake resolver or injected downloadedPlayable. C19 retains actual assembly startFromMenu/guarded Start ownership; no bare startSession bypass.
+
+## Work and validation
+
+One focused authoring coder owns service/persistence/codec changes and repo-local regressions. Parent owns paired content check and actual real-store boundary verification. Review the diff for correctness and avoidable complexity, without another audit layer.
+
+Relevant checks: authoring existing checks and storage/export/service tests; focused binary-import/store/export v1/v2 regression; browser IndexedDB roundtrip using existing project runner; paired content real collection selection. Retained playable package7eb641e6 is available at ../.mixed-direction-plan/.tmp/loaded-knee-retained304ea-playable.aeropkg for a genuine-byte run. Its audio is real29s; chart events and analysis remain synthetic and not matched to the recording.
+
+Reject corrupt package/asset hashes and mismatched sidecars before writes, preserving prior collections. Reload/re-export preserves sidecar and audio exactly. No new UI, world/head rotation, leg fallback, paid/IAM action, assembly edit or release. Screenshot N/A for nonvisual storage; actual client/device proof remains pending. Acceptance tracker owner Lead71ffe928 remains0/6 required installed rows.
+
+## Authoring implementation checkpoint (04:34 ET)
+
+Coder actor ecbdbe7e-7eb0-471e-bfcd-ca35dafc4be8 owns only .5.1; it remains open for parent paired QA. Branch review/musical-sidecar-real-store starts at 1af797f. README and repository status inspected; no repo AGENTS files or unrelated edits found. Private dependency links only.
+
+Diagnosis: copyRecord accepts six exact stored-row shapes, none allowing musicalVariants; therefore both real adapters reject it before writing. service.loadPackage and exportPackage project only package/assets and drop the optional annotation. There is no binary import method. The existing inspector already verifies closed metadata-v1/v2, hashes, framing and binding, but returns only summaries. No previous fix attempted. Alternative fixture problems cannot explain these explicit projections; unknowns are browser transaction behavior and exact fixture validity. Verification: import real bytes through the actual service into memory and IndexedDB, reload and compare exports/audio/annotations, then reject corrupt bytes without record changes. Smallest fix: reuse inspector in one decoder, strict v6 validator before persistence, existing atomic collection transaction and job lifecycle; extend only optional stored-row field with binding validation. No new stores, provenance, conversion, UI or schema relaxation. Documentation and focused regressions follow implementation. Screenshots N/A for this nonvisual boundary; paired installed acceptance stays parent-owned.
+
+## Local results (source delivery; parent paired QA remains open)
+
+- Plan checkpoint committed as 0c0fdd7 before source changes. .5.1 claimed with actual actor ecbdbe7e-7eb0-471e-bfcd-ca35dafc4be8, after correcting this session's initial default git-name claim. Parent .5 untouched.
+- Implemented service.importPackage(bytes, {signal}?) with existing inspector, strict v6 validation and existing collection/shared-asset transaction. Optional annotations survive both persistence adapters, load and export. Original package/source/chart identities remain untouched. Sidecar-sensitive import identities prevent an ordinary-v1 import overwriting a v2 transport with the same package hash. Empty asset references now permit existing no-audio exports; batch conversion still requires audio.
+- Test coder 49ed68ce-46dc-4ac0-bc71-485ed344a8df verified running as a direct child, owns only two focused real-package import scripts, and completed one bounded QA/source-diff pass. Memory/fake-IDB/Chromium v1/v2 exact bytes and malformed-import rollback checks pass. Added no-audio v1, duplicate import preservation, coexisting v1/v2, distinct valid knee-profile transport identity, and real browser reloads. Direct memory/fake-IDB put accepts frozen valid rows, rejects malformed binding and unknown fields without changing previous records. The final strict-import regression exposed one in-scope defect: validateAuthoredPackage accepted a rehashed unknown top-level package field, while the existing content runtime rejects it. Diagnosis traced import → inspector (valid hash/framing) → validator (no top-level closed field set) → write. Fixed the shared authoring validator's v6 top-level field set to match the existing consumer contract, rather than adding an import-only parallel validator. No prior failed fix; verify the rehashed case now rejects before writes and rerun affected validators. No child commit authority.
+- npm run check passes. Existing unit sequence passed all checks through atomic batch service, then hit the known missing 54510 ZIP. Remaining local-source reimport, simultaneous lean, duration clamp and obstacle footprint checks separately pass. Security checks pass. Real producer check passes 4858 and 3D44B, then reports missing 9a0c ZIP; no downloaded or fabricated substitute.
+- Existing real Chromium IndexedDB callback test passes: 10 valid operations, 18 hostile, four transaction races, three service cancel/replace/destroy cases; exact rollback/settlement retained. Its ESM test server required the newly transitive authored-timing mapping. The main browser runner now also passes secure localhost and genuine non-loopback HTTP Window/module Worker hashing, conversion, storage and export with zero noise. Its test-only server needed existing planner/generated-assembly dependency mappings, and its stale three-chart assertion was corrected to the already documented four-chart Flow + no-knee/knee/VR contract (not a new product change). No production endpoint/server changes.
+
+## Final source handoff
+
+- Final `npm run check`, `npm run test:package-import`, and `npm run test:security` pass. The focused import command covers memory, fake IndexedDB and real Chromium with five rejected service imports per adapter: corrupt asset hash, corrupt package hash, wrong bound sidecar, pre-abort, and rehashed invalid strict-v6 package. It also covers three rejected direct writes per Node adapter and two real document reloads. All previous package/collection/export records remain unchanged on rejection.
+- Existing focused commands pass: `node scripts/validate-musical-variant-export.js`, `validate-persistence-collections-memory.js`, `validate-persistence-collections-indexeddb.js`, `validate-authoring-service.js`, `validate-authoring-batch-service.js`, `validate-indexeddb-callback-bounds.js`, `validate-browser-indexeddb-callback-bounds.js` and `validate-browser-authoring.js` (all under scripts/).
+- Full `npm run test:unit` remains RED at the pre-existing missing `/tmp/aerobeat-54510-f5c04797fe0831741adec66ce5386971153919d4.zip`; all preceding checks pass. Later local reimport/lean/duration/footprint checks were run separately and pass. `npm run test:real` remains RED at missing9a0c after passing4858/3D44B. The full generated-audio/browser producer suite was not run for this storage-only slice. No fixture downloaded or committed; no gaps hidden.
+- Local acceptance tracker owner ecbdbe7e-7eb0-471e-bfcd-ca35dafc4be8, build real-store-2026-12-04-v1, keys `binary-v1-v2-import`, `bound-sidecar-store-and-reject`, `chromium-indexeddb-reload`: 3/3 required local rows verified; source-only and browser-local evidence, not installed acceptance. Parent's six installed rows are unchanged. Screenshots N/A for nonvisual storage.
+- API: `service.importPackage(Uint8Array, {signal}?)` → `{collection,packages,defaultPackage}` with actual existing persistence handles. `service.loadPackage(handle)` adds only present `musicalVariants`; `service.exportPackage(handle)` preserves metadata1/2. No changes in paired content, assembly, current0.1.3, UI or source chart conversion. Optional sidecar storage uses DB8 unchanged. No source ZIP cache or provenance fabricated.
+- Parent completed the paired check above: actual retained-byte import, returned collection selection, actual packageKey resolver, export/runtime load and normal/VR knee composition PASS. Child .5.1 may close; parent .5 stays open for C19 guarded Start/client QA. Product head remains addf683db9f8b05b0e89eb025d672ff97a5bdd4c; this closure changes documentation only.
+
+## Handoff
+
+Commit/push coherent authoring and content changes on review/musical-sidecar-real-store. Record exact APIs, pins, tests and gaps. Send stable pins to C19 and integration Lead467 through the assigned Coordinator. Do not close the parent feature or claim guarded client Start until its owner runs it.

@@ -9,6 +9,7 @@ import { semanticParityHash } from "./parity.js";
 import { validateAuthoredPackage } from "./validator.js";
 import { verifySourceNotePalette } from "./note-palette.js";
 import { verifyBeatSaberSpawnTiming } from "./spawn-timing.js";
+import { reprocessStoredBoxing } from "./boxing-reprocess.js";
 
 export const authoringWorkerProtocolVersion = 2;
 
@@ -22,6 +23,13 @@ export const authoringWorkerProtocolVersion = 2;
  * @param {{signal?: AbortSignal, onProgress?: (progress: number, phase: string) => void}} [runtime]
  */
 export async function executeWorkerConversion(request, runtime = {}) {
+  if (isPlainRecord(request) && Object.getOwnPropertyDescriptor(request, "kind")?.value === "reprocess-boxing") {
+    const preview = narrowReprocessRequest(request);
+    checkAbort(runtime.signal);
+    const result = await reprocessStoredBoxing(preview.package, preview.packageHash, preview.difficultyBytes, preview.converterSettings);
+    checkAbort(runtime.signal);
+    return deepFreeze({ schema: "aerobeat/authoring_boxing_preview_result", version: 2, jobId: preview.jobId, ...result });
+  }
   const normalized = narrowRequest(request);
   if (normalized.options.converterProfile) normalized.options.converterProfile = await normalizeConverterProfile(normalized.options.converterProfile);
   checkAbort(runtime.signal);
@@ -65,7 +73,7 @@ export function createBrowserAuthoringWorkerAdapter(options = {}) {
     convert(request, runtime = {}) {
       if (destroyed) return Promise.reject(workerError("worker_destroyed", "Worker adapter is destroyed"));
       let expectedJobId = "";
-      try { expectedJobId = narrowRequest(request).jobId; } catch (error) { return Promise.reject(error); }
+      try { expectedJobId = isPlainRecord(request) && Object.getOwnPropertyDescriptor(request, "kind")?.value === "reprocess-boxing" ? narrowReprocessRequest(request).jobId : narrowRequest(request).jobId; } catch (error) { return Promise.reject(error); }
       // A device that drops the worker (memory pressure, backgrounded tab) killed the whole
       // import even though a fresh worker converts the same request. Crash once, retry once.
       const attempt = (retryAllowed) => new Promise((resolve, reject) => {
@@ -78,7 +86,7 @@ export function createBrowserAuthoringWorkerAdapter(options = {}) {
         cancelActive.add(cancel);
         runtime.signal?.addEventListener("abort", abort, { once: true });
         worker.onmessage = (event) => {
-          const message = narrowWorkerMessage(event.data, expectedJobId);
+          const message = narrowWorkerMessage(event.data, expectedJobId, isPlainRecord(request) && Object.getOwnPropertyDescriptor(request, "kind")?.value === "reprocess-boxing");
           if (!message) { finish(reject, workerError("worker_protocol_invalid", "Worker returned an invalid or mismatched message")); return; }
           if (message.kind === "progress") safeProgress(runtime.onProgress, Number(message.progress), String(message.phase));
           else if (message.kind === "result") finish(resolve, message.result);
@@ -91,7 +99,7 @@ export function createBrowserAuthoringWorkerAdapter(options = {}) {
           finish(reject, error);
         };
         let clone;
-        try { clone = cloneData(request); } catch (cause) { finish(reject, workerError("worker_request_invalid", diagnostic("Worker request could not be cloned", cause))); return; }
+        try { clone = isPlainRecord(request) && Object.getOwnPropertyDescriptor(request, "kind")?.value === "reprocess-boxing" ? { ...request, difficultyBytes: request.difficultyBytes instanceof Uint8Array ? Uint8Array.from(request.difficultyBytes) : null } : cloneData(request); } catch (cause) { finish(reject, workerError("worker_request_invalid", diagnostic("Worker request could not be cloned", cause))); return; }
         const bytes = isPlainRecord(clone) && clone.difficultyBytes instanceof Uint8Array ? clone.difficultyBytes : null;
         try { worker.postMessage(clone, bytes ? [bytes.buffer] : []); } catch (cause) { finish(reject, workerError("worker_failed", diagnostic("Worker request could not be posted", cause))); return; }
         if (runtime.signal?.aborted) abort();
@@ -137,6 +145,17 @@ function narrowRequest(request) {
   return { jobId: /** @type {string} */ (record.jobId), difficultyBytes: Uint8Array.from(record.difficultyBytes), format, options: /** @type {WorkerConversionOptions} */ (cloneData(conversionOptions)) };
 }
 
+/** Narrow only the envelope here. The shared operation strictly validates the entire
+ * stored package and source hashes inside the Worker before regeneration.
+ * @param {unknown} request
+ */
+function narrowReprocessRequest(request) {
+  if (!hasExactDataKeys(request, ["schema", "version", "kind", "jobId", "package", "packageHash", "difficultyBytes", "converterSettings"])) throw workerError("worker_request_invalid", "Boxing preview request shape is invalid");
+  const record = /** @type {Record<string,unknown>} */ (request);
+  if (record.schema !== "aerobeat/authoring_worker_request" || record.version !== 2 || record.kind !== "reprocess-boxing" || !boundedString(record.jobId, 128) || !record.jobId || !isPlainRecord(record.package) || !validHash(record.packageHash) || (record.difficultyBytes !== null && (!(record.difficultyBytes instanceof Uint8Array) || record.difficultyBytes.byteLength > 64 * 1024 * 1024)) || !converterSettingsShape(record.converterSettings)) throw workerError("worker_request_invalid", "Boxing preview request values are invalid");
+  return /** @type {{jobId:string,package:Parameters<typeof reprocessStoredBoxing>[0],packageHash:string,difficultyBytes:Uint8Array|null,converterSettings:Record<string,unknown>}} */ (record);
+}
+
 /** @param {unknown} value */
 function converterSettingsShape(value){
   if(!hasOnlyDataKeys(value,[],["guardSpacing","sameHandPunchMinGapMs","repeatedPunchSwitchChancePercent","repeatedGuardReplaceChancePercent","kneeStrikeChancePercent","uppercutOppositeLane","anyOppositeLane"]))return false;
@@ -155,10 +174,15 @@ function converterProfileShape(value){
   return Number.isInteger(settings.guardRelocationRadius)&&Number(settings.guardRelocationRadius)>=0&&Number(settings.guardRelocationRadius)<=8&&Number.isInteger(settings.reachAllowanceSubcells)&&Number(settings.reachAllowanceSubcells)>=0&&Number(settings.reachAllowanceSubcells)<=8&&(!Object.hasOwn(settings,"guardSpacing")||(Number.isFinite(settings.guardSpacing)&&Number(settings.guardSpacing)>=0&&Number(settings.guardSpacing)<=2))&&(!Object.hasOwn(settings,"uppercutOppositeLane")||typeof settings.uppercutOppositeLane==="boolean")&&(!Object.hasOwn(settings,"anyOppositeLane")||typeof settings.anyOppositeLane==="boolean");
 }
 
-/** @param {unknown} value @param {string} expectedJobId */
-function narrowWorkerMessage(value, expectedJobId) {
+/** @param {unknown} value @param {string} expectedJobId @param {boolean} preview */
+function narrowWorkerMessage(value, expectedJobId, preview) {
   if (!isPlainRecord(value) || value.schema !== "aerobeat/authoring_worker_message" || value.version !== 2 || value.jobId !== expectedJobId || !["progress", "result", "error"].includes(String(value.kind))) return null;
   if (value.kind === "progress") return hasExactDataKeys(value, ["schema", "version", "kind", "jobId", "progress", "phase"]) && Number.isFinite(value.progress) && Number(value.progress)>=0 && Number(value.progress)<=1 && boundedString(value.phase,128) ? value : null;
+  if (value.kind === "result" && preview) {
+    const result = value.result;
+    if (!isPlainRecord(result) || result.schema !== "aerobeat/authoring_boxing_preview_result") return null;
+    return hasExactDataKeys(value, ["schema", "version", "kind", "jobId", "result"]) && hasExactDataKeys(result, ["schema", "version", "jobId", "package", "packageHash"]) && result.version === 2 && result.jobId === expectedJobId && isPlainRecord(result.package) && validHash(result.packageHash) ? value : null;
+  }
   if (value.kind === "result") { if(!hasExactDataKeys(value, ["schema", "version", "kind", "jobId", "result"])||!hasExactDataKeys(value.result,["schema","version","jobId","package","packageHash","sourceHash","semanticParityHash","traces"]))return null;const result=/** @type {Record<string,unknown>} */(value.result);if(result.schema!=="aerobeat/authoring_worker_result"||result.version!==2||result.jobId!==expectedJobId||!isPlainRecord(result.package)||!validHash(result.packageHash)||!validHash(result.sourceHash)||!validHash(result.semanticParityHash))return null;try{const encoded=canonicalJson(result);if(new TextEncoder().encode(encoded).byteLength>64*1024*1024)return null;}catch{return null;}return value; }
   return hasExactDataKeys(value, ["schema", "version", "kind", "jobId", "code", "message"]) && boundedString(value.code,128) && boundedString(value.message,4096) ? value : null;
 }

@@ -44,6 +44,12 @@ const server = createServer((request, response) => {
     response.end(rewritten);
     return;
   }
+  if (pathname === "/src/musical-variant-annotations.js" || pathname === "/src/musical-variant-planner.js" || pathname === "/src/import-musical-knees.js") {
+    response.end(readFileSync(path, "utf8").replace('from "@aerobeat/web-contracts/authored-timing"', 'from "/node_modules/@aerobeat/web-contracts/src/authored-timing.js"')); return;
+  }
+  if (pathname === "/src/generated-assembly.js") {
+    response.end(readFileSync(path, "utf8").replace('from "fflate"', 'from "/node_modules/fflate/esm/browser.js"').replace('from "@aerobeat/web-hash"', 'from "/node_modules/@aerobeat/web-hash/src/index.js"')); return;
+  }
   createReadStream(path).pipe(response);
 });
 await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "0.0.0.0", () => resolve(undefined)); });
@@ -146,8 +152,10 @@ try {
     assert.deepEqual(center.beats, [["left", 9], ["right", 2], ["left", 1], ["right", 10], ["left", 2], ["right", 1]], "browser Flow center cross-row hands and offset negative");
     assert.deepEqual(center.trace, [["right", 2, undefined], ["left", 9, 3], ["right", 10, undefined], ["left", 1, 3], ["left", 2, undefined], ["right", 1, 3]], "browser Flow trace preserves source placement, arrow/any, and swapped hands");
     const result = await page.evaluate(() => globalThis.runAuthoringHarness());
-    // New imports carry both no-knee and knee Boxing charts plus Flow.
-    assert.equal(result.chartCount, 3);
+    // New imports carry no-knee, knee and VR Boxing charts plus Flow.
+    assert.equal(result.chartCount, 4);
+    assert.equal(result.previewParity, true, "real service/module Worker preview must retain canonical bytes/hash");
+    assert.equal(result.previewOperation, "reprocess-boxing", "cached preview must dispatch the real disposable Worker");
     assert.equal(result.listCount, 1);
     assert.deepEqual(result.audioBytes, [4, 3, 2, 1]);
     assert.equal(result.loadedPackageId, result.exportPackageId);
