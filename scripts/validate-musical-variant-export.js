@@ -1,9 +1,10 @@
 // @ts-check
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { bakeMusicalVariantPlan, canonicalJson, convertDifficulty, deriveBeatSaberSpawnTiming, exportAuthoredPackage, inspectAuthoredPackageExport, validateAuthoredPackage } from "@aerobeat/web-content-authoring";
 import { validateMusicalVariantPackageBinding } from "@aerobeat/web-content-authoring/musical-variant-annotations";
-import { exportConvertedPackages } from "../src/generated-assembly.js";
+import { exportConvertedPackages, renderGeneratedSong, validateGeneratedAudioManifest, verifyGeneratedAudio, applyGeneratedAudioEdits } from "../src/generated-assembly.js";
 
 // Use the real v6 conversion route, as in validate-flow-colliders-contract.js.
 const sourceHash = `sha256:${"7".repeat(64)}`;
@@ -100,8 +101,71 @@ for (const invalid of [
   { ...selectedMetadata, version: 3 }
 ]) await assert.rejects(() => inspectAuthoredPackageExport(frame(invalid, new Uint8Array([1, 2, 3, 9, 8]))));
 
-const bundle = { schema: "aerobeat/generated-converted-charts", version: 1, songFilename: "song.ogg", audioManifest: null, packages, musicalVariants };
-const song = new Uint8Array([79, 103, 103, 83, 1, 2, 3]);
+// Actual local codec chain: source WAV -> decode -> SDK edits -> Vorbis -> native export.
+// Browser codec integration belongs to Root; this test launches no browser or provider.
+const audio = new Uint8Array(execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=8000:duration=1", "-f", "wav", "pipe:1"]));
+const audioManifest = {
+  schema: "aerobeat/generated-audio-manifest", version: 1,
+  source: { provider: "beatsaver", mapId: "5e", archiveSha256: "a".repeat(64), sourceVersionHash: "b".repeat(40), sourceDownloadUrl: `https://cdn.beatsaver.com/${"b".repeat(40)}.zip`, entry: "original/audio.wav", serverDelivered: false },
+  verify: { kind: "sha256", sha256: hex(audio) }, edits: { leadSeconds: 0.25, gainDb: 6 },
+  encode: { codec: "vorbis", quality: 6, container: "ogg" }, songFilename: "song.ogg", sourceDurationSeconds: 1
+};
+assert.equal(validateGeneratedAudioManifest(audioManifest), audioManifest);
+// Pin existing DSP honestly: hard clipping, not producer look-ahead equivalence.
+const peakPcm = { sampleRate: 8, channels: [new Float32Array([0.25, 1, -1])] };
+assert.deepEqual(Array.from(applyGeneratedAudioEdits(peakPcm, { leadSeconds: 0.25, gainDb: 6 }).channels[0]), [0, 0, Math.fround(0.25 * 10 ** (6 / 20)), Math.fround(0.891), Math.fround(-0.891)]);
+assert.deepEqual(Array.from(applyGeneratedAudioEdits(peakPcm, { leadSeconds: 0, gainDb: 0 }).channels[0]), [0.25, 1, -1], "no gain does not apply a second limiter");
+assert.deepEqual(Array.from(peakPcm.channels[0]), [0.25, 1, -1], "DSP does not mutate source PCM");
+for (const patch of [
+  { mapId: "5E" }, { archiveSha256: "a".repeat(40) }, { sourceVersionHash: "b".repeat(64) },
+  { sourceDownloadUrl: "http://cdn.beatsaver.com/song.zip" }, { entry: "../audio.wav" },
+  { entry: "/audio.wav" }, { entry: "original\\\\audio.wav" }, { serverDelivered: true },
+  { sourceVersionHash: undefined }, { archiveSha256: null }, { sourceDownloadUrl: undefined }, { entry: null }
+]) assert.throws(() => validateGeneratedAudioManifest({ ...audioManifest, source: { ...audioManifest.source, ...patch } }));
+for (const verify of [{ kind: "duration", seconds: 1, toleranceSeconds: 1 }, { kind: "sha256", sha256: "bad" }]) {
+  assert.throws(() => validateGeneratedAudioManifest({ ...audioManifest, verify }));
+}
+// Legacy private-provider behavior is intentionally unchanged.
+assert.doesNotThrow(() => validateGeneratedAudioManifest({ ...audioManifest, source: { provider: "upload" }, verify: { kind: "duration", seconds: 1, toleranceSeconds: 0.1 } }));
+await assert.rejects(() => verifyGeneratedAudio(validateGeneratedAudioManifest(audioManifest), new Uint8Array([1]), undefined), { code: "audio_mismatch" });
+let decodes = 0, encodes = 0;
+/** @param {Uint8Array} bytes */
+async function decode(bytes) {
+  decodes += 1;
+  const raw = execFileSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-f", "f32le", "-ar", "8000", "-ac", "1", "pipe:1"], { input: bytes });
+  const samples = new Float32Array(raw.length / 4);
+  for (let i = 0; i < samples.length; i += 1) samples[i] = raw.readFloatLE(i * 4);
+  return { sampleRate: 8000, channels: [samples] };
+}
+/** @type {import("../src/generated-assembly.js").VorbisEncoder} */
+const encodeVorbis = async (pcm, { quality }) => {
+  encodes += 1;
+  assert.equal(quality, 6);
+  assert.equal(pcm.channels[0].length, 10000, "lead prepended exactly once");
+  assert.ok(pcm.channels[0].slice(0, 2000).every((v) => v === 0));
+  const originalPcm = await decode(audio);
+  const expected = applyGeneratedAudioEdits(originalPcm, audioManifest.edits);
+  assert.deepEqual(pcm, expected);
+  const sample = originalPcm.channels[0].findIndex((v) => Math.abs(v) > 0.1);
+  assert.ok(sample >= 0);
+  assert.equal(pcm.channels[0][2000 + sample], Math.fround(originalPcm.channels[0][sample] * 10 ** (6 / 20)), "gain applied exactly once");
+  const raw = Buffer.alloc(pcm.channels[0].length * 4);
+  pcm.channels[0].forEach((v, i) => raw.writeFloatLE(v, i * 4));
+  return new Uint8Array(execFileSync("ffmpeg", ["-v", "error", "-f", "f32le", "-ar", "8000", "-ac", "1", "-i", "pipe:0", "-c:a", "libvorbis", "-q:a", String(quality), "-f", "ogg", "pipe:1"], { input: raw }));
+};
+const bundle = { schema: "aerobeat/generated-converted-charts", version: 1, songFilename: "song.ogg", audioManifest, packages, musicalVariants };
+const { song } = await renderGeneratedSong({ bundle, audio, decode, encodeVorbis });
+assert.equal(decodes, 2, "one production decode plus independent test reference decode");
+assert.equal(encodes, 1);
+const renderedPcm = await decode(song);
+assert.equal(renderedPcm.channels[0].length, 10000, "real Ogg preserves source plus lead timeline");
+assert.notEqual(hex(song), hex(audio));
+const noEditBundle = { ...bundle, audioManifest: { ...audioManifest, verify: { kind: "sha256", sha256: hex(song) }, edits: { leadSeconds: 0, gainDb: 0 } } };
+assert.equal((await renderGeneratedSong({ bundle: noEditBundle, audio: song })).song, song, "verified no-edits Vorbis keeps exact bytes without codec");
+await assert.rejects(() => renderGeneratedSong({ bundle, audio }), { code: "encoder_required" });
+const callsBeforeWrongAudio = decodes;
+await assert.rejects(() => renderGeneratedSong({ bundle, audio: new Uint8Array([1]), decode, encodeVorbis }), { code: "audio_mismatch" });
+assert.equal(decodes, callsBeforeWrongAudio, "wrong audio fails before decode/render");
 const bundleBefore = structuredClone(bundle), songBefore = song.slice();
 const output = await exportConvertedPackages({ bundle, song });
 assert.equal(output.length, 2);
@@ -159,7 +223,7 @@ await rejectBundle((value) => { Object.assign(value.packages[1].package.song, { 
 assert.deepEqual(bundle, bundleBefore);
 assert.deepEqual(song, songBefore);
 assert.deepEqual({ packages, musicalVariants, assets }, original, "successful exports must not mutate callers");
-process.stdout.write("musical variant export: v1 byte identity, strict v2, binding and two-difficulty rebinding assertions passed\n");
+process.stdout.write("musical variant export: strict BeatSaver source, real FFmpeg decode/render/Vorbis, once-only lead/gain, v1 identity, original binding rejection and two-difficulty rendered-hash rebinding passed (local library, not browser/installed)\n");
 
 /** @param {string} a @param {string} b */
 function compare(a, b) { return a < b ? -1 : a > b ? 1 : 0; }

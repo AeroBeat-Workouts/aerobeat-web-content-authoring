@@ -353,6 +353,36 @@ Focused check: `node scripts/validate-selected-v1-codec.js` (in `test:unit`).
 The paired service tests cover actual public export/import/closed-load/reload;
 synthetic library/source checks are not native or physical acceptance.
 
+## Generated BeatSaver source audio (Option A)
+
+`renderGeneratedSong({bundle,audio,decode,encodeVorbis})` verifies original audio,
+then renders once for all difficulties. BeatSaver v1 manifests require lowercase
+hexadecimal `source.mapId`, 64-hex `archiveSha256`, distinct 40-hex
+`sourceVersionHash`, HTTPS `sourceDownloadUrl`, the original full relative `entry`,
+`serverDelivered:false`, SHA256 verification, and Vorbis quality6/Ogg encoding.
+Duration-only verification is refused for BeatSaver. Upload/YouTube behavior and
+the injected `decode(bytes)` / `encodeVorbis(pcm,{quality})` signatures are unchanged.
+The host must acquire the exact Published ZIP directly from BeatSaver, verify its
+archive/version/download association and resolve the declared entry against Info.
+The SDK receives audio, not that ZIP; it cannot verify the archive itself.
+
+`exportConvertedPackages({bundle,song})` binds the SHA256 of the actual rendered
+Ogg bytes and recomputes native package hashes. Existing selected annotations
+validate against every original package/hash before their bindings are updated.
+Aligned charts/analysis and lead timing are not shifted during export.
+
+DSP decision remains open with the paired producer: the existing PCM helper adds
+rounded lead samples and gain once, hard-clipping gained samples at0.891. This is
+**not** bsgen's FFmpeg `alimiter` with latency compensation; neither limiter nor
+Ogg byte equivalence is claimed. A paired release must explicitly settle this
+choice. Current focused checks pin that existing behavior, not producer parity.
+
+Local non-browser check: `node scripts/validate-musical-variant-export.js` uses
+installed FFmpeg/libvorbis for a real WAV→decode→render→Ogg→native-export chain,
+nonzero lead/gain, strict manifest negatives and selected two-difficulty rebinding.
+It also retains unselected byte identity and invalid-original-binding rejection.
+Root owns actual browser-codec/build wiring; these are not installed-playback checks.
+
 ## Validation
 
 ```bash

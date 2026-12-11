@@ -28,7 +28,7 @@ export const generatedAudioManifestEntry = "aerobeat-generation.json";
 /**
  * @typedef {Readonly<{leadSeconds: number, gainDb: number}>} GeneratedAudioEdits
  * @typedef {Readonly<{kind: "sha256", sha256: string} | {kind: "duration", seconds: number, toleranceSeconds: number}>} GeneratedAudioVerify
- * @typedef {Readonly<{schema: string, version: number, source: Readonly<{provider: string, mapId: string, archiveSha256: string | null, entry: string | null}>, verify: GeneratedAudioVerify, edits: GeneratedAudioEdits, encode: Readonly<{codec: "vorbis", quality: number, container: "ogg"}>, songFilename: string, sourceDurationSeconds: number | null}>} GeneratedAudioManifest
+ * @typedef {Readonly<{schema: string, version: number, source: Readonly<{provider: string, mapId: string, archiveSha256: string | null, entry: string | null, sourceVersionHash?: string, sourceDownloadUrl?: string, serverDelivered?: boolean}>, verify: GeneratedAudioVerify, edits: GeneratedAudioEdits, encode: Readonly<{codec: "vorbis", quality: number, container: "ogg"}>, songFilename: string, sourceDurationSeconds: number | null}>} GeneratedAudioManifest
  * @typedef {Readonly<{sampleRate: number, channels: Float32Array[]}>} PcmAudio
  * @typedef {(pcm: PcmAudio, options: {quality: number}) => Promise<Uint8Array>} VorbisEncoder
  * @typedef {(bytes: Uint8Array) => Promise<PcmAudio>} AudioDecoder
@@ -65,6 +65,25 @@ export function validateGeneratedAudioManifest(value) {
   if (!(lead >= 0 && lead <= 10) || !(gain >= -30 && gain <= 30)) {
     throw new GeneratedAssemblyError("invalid_request", "manifest edits are out of range");
   }
+  const source = /** @type {Record<string, unknown>} */ (m.source ?? {});
+  if (source.provider === "beatsaver") {
+    const verify = /** @type {Record<string, unknown>} */ (m.verify ?? {});
+    const encode = /** @type {Record<string, unknown>} */ (m.encode ?? {});
+    const entry = source.entry;
+    let downloadUrl;
+    try { downloadUrl = typeof source.sourceDownloadUrl === "string" ? new URL(source.sourceDownloadUrl) : null; } catch { downloadUrl = null; }
+    if (typeof source.mapId !== "string" || !/^[0-9a-f]+$/u.test(source.mapId)
+      || typeof source.archiveSha256 !== "string" || !/^[0-9a-f]{64}$/u.test(source.archiveSha256)
+      || typeof source.sourceVersionHash !== "string" || !/^[0-9a-f]{40}$/u.test(source.sourceVersionHash)
+      || !downloadUrl || downloadUrl.protocol !== "https:" || downloadUrl.username || downloadUrl.password || downloadUrl.hash
+      || typeof entry !== "string" || !entry || entry.includes("\\") || entry.split("/").some((part) => !part || part === "." || part === "..")
+      || source.serverDelivered !== false
+      || verify.kind !== "sha256" || typeof verify.sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(verify.sha256)
+      || typeof edits.leadSeconds !== "number" || typeof edits.gainDb !== "number"
+      || encode.codec !== "vorbis" || encode.quality !== 6 || encode.container !== "ogg") {
+      throw new GeneratedAssemblyError("invalid_request", "BeatSaver requires an exact source archive/version/entry and SHA256 audio verification");
+    }
+  }
   return /** @type {GeneratedAudioManifest} */ (/** @type {unknown} */ (m));
 }
 
@@ -86,9 +105,10 @@ function isOggVorbis(bytes) {
 }
 
 /**
- * Apply bsgen's edits to decoded PCM: prepend silence, then raise gain with the same
- * hard ceiling bsgen's limiter uses (0.891). bsgen's limiter is look-ahead, so peaks
- * are shaped slightly differently, but timing is identical, which is what charts need.
+ * Prepend silence and apply gain with the SDK's existing 0.891 hard ceiling.
+ * This is NOT bsgen's look-ahead alimiter: waveform/peak shaping can differ.
+ * The paired source-audio renderer decision must explicitly accept or replace this
+ * behavior; do not infer byte or limiter equivalence from the shared ceiling.
  *
  * @param {PcmAudio} pcm
  * @param {GeneratedAudioEdits} edits
@@ -116,6 +136,7 @@ export function applyGeneratedAudioEdits(pcm, edits) {
  * @param {AudioDecoder | undefined} decode
  */
 export async function verifyGeneratedAudio(manifest, audio, decode) {
+  validateGeneratedAudioManifest(manifest);
   const v = manifest.verify;
   if (v.kind === "sha256") {
     if ((await sha256Hex(audio)) !== v.sha256) {
