@@ -63,5 +63,5 @@ export function createAeroWebContentAuthoringServiceDescriptor() {
     })
   });
 }
-export { applyGeneratedAudioEdits, assembleGeneratedPackage, exportConvertedPackages, renderGeneratedSong, GeneratedAssemblyError, generatedAudioManifestEntry, generatedAudioManifestSchema, readGeneratedAudioManifest, validateGeneratedAudioManifest, verifyGeneratedAudio } from "./generated-assembly.js";
+export { applyGeneratedAudioEdits, assembleGeneratedPackage, exportConvertedPackages, prepareGeneratedSong, renderGeneratedSong, GeneratedAssemblyError, generatedAudioManifestEntry, generatedAudioManifestSchema, readGeneratedAudioManifest, validateGeneratedAudioManifest, verifyGeneratedAudio } from "./generated-assembly.js";
 export { createFfmpegWasmVorbisEncoder } from "./ffmpeg-wasm-encoder.js";

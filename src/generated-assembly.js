@@ -221,6 +221,27 @@ export async function assembleGeneratedPackage({ chartsZip, audio, decode, encod
  */
 
 /**
+ * Verify original encoded audio without decoding or replaying edits. The caller
+ * passes the immutable transform to public source load, not into package storage.
+ * Gain is dB and lead is seconds, exactly as stored in the manifest.
+ *
+ * @param {{bundle: ConvertedBundle, audio: Uint8Array}} input
+ * @returns {Promise<{song: Uint8Array, manifest: GeneratedAudioManifest, playbackTransform: GeneratedAudioEdits}>}
+ */
+export async function prepareGeneratedSong({ bundle, audio }) {
+  const manifest = validateGeneratedAudioManifest(bundle.audioManifest);
+  const { leadSeconds, gainDb } = manifest.edits;
+  if (manifest.verify.kind !== "sha256" || !/^[0-9a-f]{64}$/u.test(manifest.verify.sha256)
+    || typeof leadSeconds !== "number" || typeof gainDb !== "number"
+    || !Number.isFinite(leadSeconds) || !Number.isFinite(gainDb)) {
+    throw new GeneratedAssemblyError("invalid_request", "original audio preparation requires SHA256 verification and numeric seconds/dB edits");
+  }
+  const playbackTransform = Object.freeze({ leadSeconds, gainDb });
+  await verifyGeneratedAudio(manifest, audio, undefined);
+  return { song: audio, manifest, playbackTransform };
+}
+
+/**
  * Prepare the song for a converted bundle: verify the athlete's audio against the
  * manifest, then replay bsgen's edits. Shared by every difficulty in the bundle.
  *
@@ -240,7 +261,7 @@ export async function renderGeneratedSong({ bundle, audio, decode, encodeVorbis 
 
 /**
  * Build AEROPKG1 packages (one per difficulty) from a server-converted bundle and the
- * already-rendered song. Attaches `song.audio`, re-validates with AeroBeat's own
+ * original or offline-rendered song. Attaches `song.audio`, re-validates with AeroBeat's own
  * validator, and exports. No Beat Saber parsing and no conversion on the client.
  *
  * @param {{bundle: ConvertedBundle, song: Uint8Array}} input

@@ -355,6 +355,25 @@ synthetic library/source checks are not native or physical acceptance.
 
 ## Generated BeatSaver source audio (Option A)
 
+The live consumer path uses the public root export without a codec:
+
+```js
+const { song, manifest, playbackTransform } = await prepareGeneratedSong({ bundle, audio });
+const packages = await exportConvertedPackages({ bundle, song });
+// Pass playbackTransform to public audio source load when playing these bytes.
+```
+
+`prepareGeneratedSong` validates the existing manifest and requires original-audio
+SHA256 verification. It returns the same original encoded `audio` as `song`,
+without decoding, PCM editing or re-encoding. Its frozen `playbackTransform` is
+`{leadSeconds,gainDb}`: exact stored seconds and dB, not linear gain and not the
+offline helper's rounded values. Existing bounds are 0–10 seconds and −30–30 dB.
+Charts/analysis already include lead; do not shift them again. The transform is
+live source-load input only, not a new package/container field. Root owns passing
+it to the public audio load. Original SHA256 and final package/selected bindings
+continue through `exportConvertedPackages({bundle,song})` unchanged in design.
+
+Offline upload/YouTube utilities remain available:
 `renderGeneratedSong({bundle,audio,decode,encodeVorbis})` verifies original audio,
 then renders once for all difficulties. BeatSaver v1 manifests require lowercase
 hexadecimal `source.mapId`, 64-hex `archiveSha256`, distinct 40-hex
@@ -389,7 +408,9 @@ codec memory. This local DSP check is not Quest2 memory/performance acceptance.
 
 Local non-browser check: `node scripts/validate-musical-variant-export.js` uses
 installed FFmpeg/libvorbis for a real WAV→decode→render→Ogg→native-export chain,
-nonzero lead/gain, strict manifest negatives and selected two-difficulty rebinding.
+nonzero lead/gain, strict manifest negatives and selected all-five-difficulty rebinding.
+The same existing script checks public original-byte preparation/export, exact frozen
+seconds/dB, zero codec calls, original SHA256 and every final package/chart binding.
 It also retains unselected byte identity and invalid-original-binding rejection.
 Root owns actual browser-codec/build wiring; these are not installed-playback checks.
 

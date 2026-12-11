@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { bakeMusicalVariantPlan, canonicalJson, convertDifficulty, deriveBeatSaberSpawnTiming, exportAuthoredPackage, inspectAuthoredPackageExport, validateAuthoredPackage } from "@aerobeat/web-content-authoring";
+import { bakeMusicalVariantPlan, canonicalJson, convertDifficulty, deriveBeatSaberSpawnTiming, exportAuthoredPackage, inspectAuthoredPackageExport, prepareGeneratedSong, validateAuthoredPackage } from "@aerobeat/web-content-authoring";
 import { validateMusicalVariantPackageBinding } from "@aerobeat/web-content-authoring/musical-variant-annotations";
 import { exportConvertedPackages, renderGeneratedSong, validateGeneratedAudioManifest, verifyGeneratedAudio, applyGeneratedAudioEdits } from "../src/generated-assembly.js";
 
@@ -12,7 +12,7 @@ const source = {
   colorNotes: [{ start: 1, cell: 0, hand: "left", direction: 1, angleOffset: 0, sourceIndex: 0 }],
   bombNotes: [], obstacles: [], sliders: [], burstSliders: []
 };
-const packages = await Promise.all((/** @type {const} */ (["Hard", "Expert"])).map(async (difficulty) => {
+const packages = await Promise.all((/** @type {const} */ (["Easy", "Normal", "Hard", "Expert", "ExpertPlus"])).map(async (difficulty) => {
   const result = await convertDifficulty(source, {
     difficulty, songToken: "musical-export", songName: "Musical Export", bpm: 120,
     noteJumpMovementSpeed: 10, noteJumpStartBeatOffset: 1, spawnTiming: deriveBeatSaberSpawnTiming(120, 10, 1),
@@ -181,6 +181,42 @@ const encodeVorbis = async (pcm, { quality }) => {
   return new Uint8Array(execFileSync("ffmpeg", ["-v", "error", "-f", "f32le", "-ar", "8000", "-ac", "1", "-i", "pipe:0", "-c:a", "libvorbis", "-q:a", String(quality), "-f", "ogg", "pipe:1"], { input: raw }));
 };
 const bundle = { schema: "aerobeat/generated-converted-charts", version: 1, songFilename: "song.ogg", audioManifest, packages, musicalVariants };
+// Consumer path: public preparation/export keeps original bytes, no codecs.
+const originalAudio = audio.slice(), originalBundle = structuredClone(bundle);
+const prepared = await prepareGeneratedSong({ bundle, audio });
+assert.equal(prepared.song, audio, "preparation returns the exact original encoded bytes");
+assert.equal(prepared.manifest, audioManifest);
+assert.deepEqual(prepared.playbackTransform, { leadSeconds: 0.25, gainDb: 6 });
+assert.ok(Object.isFrozen(prepared.playbackTransform));
+assert.equal(Reflect.set(prepared.playbackTransform, "gainDb", 0), false, "transform cannot be changed");
+assert.equal(decodes, 0); assert.equal(encodes, 0);
+const precise = await prepareGeneratedSong({ bundle: { ...bundle, audioManifest: { ...audioManifest, edits: { leadSeconds: 0.00149, gainDb: -1.234 } } }, audio });
+assert.deepEqual(precise.playbackTransform, { leadSeconds: 0.00149, gainDb: -1.234 }, "live seconds/dB are not offline-rounded or converted to linear gain");
+await assert.rejects(() => prepareGeneratedSong({ bundle, audio: new Uint8Array([1]) }), { code: "audio_mismatch" });
+for (const edits of [{ leadSeconds: 11, gainDb: 0 }, { leadSeconds: 0, gainDb: 31 }, { leadSeconds: 0, gainDb: NaN }, { leadSeconds: "0", gainDb: 6 }]) {
+  await assert.rejects(() => prepareGeneratedSong({ bundle: { ...bundle, audioManifest: { ...audioManifest, edits } }, audio }), { code: "invalid_request" });
+}
+await assert.rejects(() => prepareGeneratedSong({ bundle: { ...bundle, audioManifest: { ...audioManifest, source: { provider: "upload" }, verify: { kind: "duration", seconds: 1, toleranceSeconds: 0.1 } } }, audio }), { code: "invalid_request" });
+const originalOutput = await exportConvertedPackages({ bundle, song: prepared.song });
+assert.equal(originalOutput.length, 5);
+for (let i = 0; i < originalOutput.length; i += 1) {
+  const entry = originalOutput[i], data = metadata(entry.bytes);
+  assert.equal(entry.difficulty, packages[i].difficulty);
+  assert.deepEqual(data.package, { ...packages[i].package, song: { .../** @type {Record<string, unknown>} */ (packages[i].package.song), audio: { filePath: "song.ogg", contentHash: `sha256:${hex(audio)}` } } });
+  assert.deepEqual(entry.bytes.subarray(12 + new DataView(entry.bytes.buffer, entry.bytes.byteOffset, entry.bytes.byteLength).getUint32(8, true)), audio, "native export payload remains original encoded bytes");
+  assert.equal(data.packageHash, (await validateAuthoredPackage(data.package)).packageHash);
+  assert.equal(data.packageHash, entry.packageHash);
+  assert.notEqual(entry.packageHash, packages[i].packageHash);
+  assert.equal(data.musicalVariants?.chartBindings.length, 5);
+  for (let j = 0; j < originalOutput.length; j += 1) {
+    const final = metadata(originalOutput[j].bytes);
+    assert.equal(validateMusicalVariantPackageBinding(data.musicalVariants, final.package, final.packageHash), data.musicalVariants, "every export binds all five final packages and exact chart sets");
+  }
+  assert.equal((await inspectAuthoredPackageExport(entry.bytes)).version, 2);
+  assert.equal(Object.hasOwn(data, "playbackTransform"), false, "transform is live load input, not container metadata");
+}
+assert.deepEqual(audio, originalAudio); assert.deepEqual(bundle, originalBundle);
+assert.equal(decodes, 0); assert.equal(encodes, 0);
 const { song } = await renderGeneratedSong({ bundle, audio, decode, encodeVorbis });
 assert.equal(decodes, 2, "one production decode plus independent test reference decode");
 assert.equal(encodes, 1);
@@ -195,7 +231,7 @@ await assert.rejects(() => renderGeneratedSong({ bundle, audio: new Uint8Array([
 assert.equal(decodes, callsBeforeWrongAudio, "wrong audio fails before decode/render");
 const bundleBefore = structuredClone(bundle), songBefore = song.slice();
 const output = await exportConvertedPackages({ bundle, song });
-assert.equal(output.length, 2);
+assert.equal(output.length, 5);
 const finalMetadata = output.map((entry) => metadata(entry.bytes));
 const expectedSidecar = structuredClone(musicalVariants);
 for (const binding of expectedSidecar.chartBindings) {
@@ -250,7 +286,7 @@ await rejectBundle((value) => { Object.assign(value.packages[1].package.song, { 
 assert.deepEqual(bundle, bundleBefore);
 assert.deepEqual(song, songBefore);
 assert.deepEqual({ packages, musicalVariants, assets }, original, "successful exports must not mutate callers");
-process.stdout.write("musical variant export: strict BeatSaver source, real FFmpeg decode/render/Vorbis, once-only lead/gain, v1 identity, original binding rejection and two-difficulty rendered-hash rebinding passed (local library, not browser/installed)\n");
+process.stdout.write("musical variant export: strict BeatSaver source, real FFmpeg decode/render/Vorbis, once-only lead/gain, v1 identity, original binding rejection and all-five original-byte/live-transform plus rendered-hash rebinding passed (local library, not browser/installed)\n");
 
 /** @param {string} a @param {string} b */
 function compare(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
