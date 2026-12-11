@@ -1,6 +1,6 @@
 # BeatSaver source audio SDK slice
 
-Status: in progress. Approved C4 Option A client slice; Bead `aerobeat-web-assembly-fotdc` in the integration root ledger. Parent owns final QA and Bead closure.
+Status: ready for parent integration; producer limiter decision remains open. Approved C4 Option A client slice; Bead `aerobeat-web-assembly-fotdc` in the integration root ledger. Parent owns final QA and Bead closure.
 
 ## Decision and next check
 
@@ -12,7 +12,7 @@ Next check: focused generated render → native export test with real local ffmp
 
 1. Complete: strict BeatSaver provider-source metadata and wrong-field regression checks. Private-provider behavior preserved.
 2. Local checks complete; producer DSP choice OPEN: existing hard ceiling is pinned, nonzero lead/gain occur once, and actual FFmpeg Ogg exports bind rendered bytes and selected hashes. Parent must obtain the producer decision before paired acceptance.
-3. Complete local validation and README; explicit file commit/push follows.
+3. Complete: local validation, README and explicit file commit/push. Implementation commit `e807d250d1ca8552aaa43eb8ac9e8756da3e9629` is on origin/main. Parent received ready-for-integration report and Bead notes.
 
 ## Local results
 
