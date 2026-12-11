@@ -371,11 +371,21 @@ Ogg bytes and recomputes native package hashes. Existing selected annotations
 validate against every original package/hash before their bindings are updated.
 Aligned charts/analysis and lead timing are not shifted during export.
 
-DSP decision remains open with the paired producer: the existing PCM helper adds
-rounded lead samples and gain once, hard-clipping gained samples at0.891. This is
-**not** bsgen's FFmpeg `alimiter` with latency compensation; neither limiter nor
-Ogg byte equivalence is claimed. A paired release must explicitly settle this
-choice. Current focused checks pin that existing behavior, not producer parity.
+The PCM helper replays stored edits only: lead rounds to milliseconds before
+sample allocation, and gain rounds to two decimal dB. No new loudness analysis or
+chart realignment occurs. Nonzero `gainDb` enables a linked-channel look-ahead
+peak limiter with ceiling0.891, no auto-level, at most5ms anticipatory linear
+gain ramp and50ms exponential release. Zero gain bypasses limiting. The offline
+forward-looking envelope compensates latency directly: the limiter inserts or
+removes no frames, including at the last transient. Lead is added exactly once.
+
+This is **not a bit-exact FFmpeg `alimiter` port**: its bounded, fixed-slope
+anticipatory ramp and exponential release differ from FFmpeg's adaptive
+attack/release state machine. The focused transient comparison measures an actual
+waveform difference while checking equal frame counts. Encoded Ogg bytes may also
+differ; exports always bind the real output. Scratch memory is one Float32 per
+frame (about53MB for five minutes at44.1kHz), in addition to source/output PCM and
+codec memory. This local DSP check is not Quest2 memory/performance acceptance.
 
 Local non-browser check: `node scripts/validate-musical-variant-export.js` uses
 installed FFmpeg/libvorbis for a real WAV→decode→render→Ogg→native-export chain,

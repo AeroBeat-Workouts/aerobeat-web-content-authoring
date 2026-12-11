@@ -105,27 +105,53 @@ function isOggVorbis(bytes) {
 }
 
 /**
- * Prepend silence and apply gain with the SDK's existing 0.891 hard ceiling.
- * This is NOT bsgen's look-ahead alimiter: waveform/peak shaping can differ.
- * The paired source-audio renderer decision must explicitly accept or replace this
- * behavior; do not infer byte or limiter equivalence from the shared ceiling.
+ * Replay stored edits once: rounded-millisecond lead, two-decimal dB gain, then
+ * linked-channel look-ahead peak limiting only when gainDb is nonzero.
+ * The limiter has a maximum 5 ms anticipatory linear gain ramp, 50 ms exponential
+ * release, ceiling 0.891 and no auto-level. Processing looks forward in the complete
+ * PCM instead of delaying it: no frames are inserted, dropped or appended by the
+ * limiter. This is NOT FFmpeg alimiter's adaptive attack/release state machine;
+ * transient envelopes/encoded bytes can differ, but the source timeline is retained.
  *
  * @param {PcmAudio} pcm
  * @param {GeneratedAudioEdits} edits
  * @returns {PcmAudio}
  */
 export function applyGeneratedAudioEdits(pcm, edits) {
-  const lead = Math.round(edits.leadSeconds * pcm.sampleRate);
-  const gain = edits.gainDb ? 10 ** (edits.gainDb / 20) : 1;
-  const ceiling = 0.891;
+  const lead = Math.round(Math.round(edits.leadSeconds * 1000) * pcm.sampleRate / 1000);
+  const gain = edits.gainDb ? 10 ** (Number(edits.gainDb.toFixed(2)) / 20) : 1;
   const channels = pcm.channels.map((source) => {
     const out = new Float32Array(lead + source.length);
-    for (let i = 0; i < source.length; i += 1) {
-      const v = source[i] * gain;
-      out[lead + i] = gain === 1 ? v : Math.max(-ceiling, Math.min(ceiling, v));
-    }
+    for (let i = 0; i < source.length; i += 1) out[lead + i] = source[i] * gain;
     return out;
   });
+  if (edits.gainDb) {
+    const ceiling = 0.891;
+    const frames = channels[0]?.length ?? 0;
+    const attackFrames = Math.max(1, Math.round(pcm.sampleRate * 0.005));
+    const attackStep = 1 / attackFrames;
+    const releaseStep = 1 - Math.exp(-1 / (pcm.sampleRate * 0.050));
+    // One shared envelope retains stereo balance. A backward pass anticipates
+    // peaks within at most attackFrames; the forward pass releases smoothly.
+    // Scratch storage is one Float32 per frame, not one copy per channel.
+    const envelope = new Float32Array(frames);
+    let next = 1;
+    for (let i = frames - 1; i >= 0; i -= 1) {
+      let peak = 0;
+      for (const channel of channels) peak = Math.max(peak, Math.abs(channel[i]));
+      next = Math.min(1, peak > ceiling ? ceiling / peak : 1, next + attackStep);
+      envelope[i] = next;
+    }
+    let previous = 1;
+    for (let i = 0; i < frames; i += 1) {
+      let peak = 0;
+      for (const channel of channels) peak = Math.max(peak, Math.abs(channel[i]));
+      // Recheck the instantaneous cap because Float32 envelope rounding must not
+      // raise a peak above the ceiling. This is gain control, not sample clipping.
+      previous = Math.min(envelope[i], previous + (1 - previous) * releaseStep, peak > ceiling ? ceiling / peak : 1);
+      for (const channel of channels) channel[i] *= previous;
+    }
+  }
   return Object.freeze({ sampleRate: pcm.sampleRate, channels });
 }
 

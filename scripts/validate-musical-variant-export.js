@@ -111,11 +111,38 @@ const audioManifest = {
   encode: { codec: "vorbis", quality: 6, container: "ogg" }, songFilename: "song.ogg", sourceDurationSeconds: 1
 };
 assert.equal(validateGeneratedAudioManifest(audioManifest), audioManifest);
-// Pin existing DSP honestly: hard clipping, not producer look-ahead equivalence.
+// Pin latency-compensated look-ahead limiting, not FFmpeg waveform equivalence.
 const peakPcm = { sampleRate: 8, channels: [new Float32Array([0.25, 1, -1])] };
 assert.deepEqual(Array.from(applyGeneratedAudioEdits(peakPcm, { leadSeconds: 0.25, gainDb: 6 }).channels[0]), [0, 0, Math.fround(0.25 * 10 ** (6 / 20)), Math.fround(0.891), Math.fround(-0.891)]);
 assert.deepEqual(Array.from(applyGeneratedAudioEdits(peakPcm, { leadSeconds: 0, gainDb: 0 }).channels[0]), [0.25, 1, -1], "no gain does not apply a second limiter");
 assert.deepEqual(Array.from(peakPcm.channels[0]), [0.25, 1, -1], "DSP does not mutate source PCM");
+const transientLeft = new Float32Array(200).fill(0.2), transientRight = new Float32Array(200).fill(0.1);
+transientLeft[20] = 1; transientRight[20] = 0.5;
+transientLeft[199] = -1; transientRight[199] = -0.5;
+const transientBefore = transientLeft.slice();
+const limited = applyGeneratedAudioEdits({ sampleRate: 1000, channels: [transientLeft, transientRight] }, { leadSeconds: 0, gainDb: 6 });
+const gain6 = 10 ** (6 / 20), gainedBase = Math.fround(0.2 * gain6);
+assert.equal(limited.channels[0].length, 200, "lookahead adds no latency or tail frames");
+assert.equal(limited.channels[0][10], gainedBase, "no attenuation outside the lookahead window");
+assert.ok(limited.channels[0][19] < gainedBase, "gain falls before the future transient; not hard clipping");
+assert.ok(Math.abs(limited.channels[0][20] - 0.891) < 1e-7);
+assert.ok(Math.abs(limited.channels[0][199] + 0.891) < 1e-7, "last transient stays in its original frame");
+assert.ok(limited.channels[0].every((v) => Math.abs(v) <= 0.891 + 1e-7));
+for (let i = 0; i < 200; i += 1) assert.ok(Math.abs(limited.channels[1][i] - limited.channels[0][i] / 2) < 1e-7, "linked channels preserve stereo balance");
+const peakGain = 0.891 / Math.fround(gain6);
+const releaseAt50ms = 1 - (1 - peakGain) * Math.exp(-1);
+assert.ok(Math.abs(limited.channels[0][70] / gainedBase - releaseAt50ms) < 1e-6, "50ms exponential release time constant");
+assert.deepEqual(transientLeft, transientBefore);
+assert.equal(applyGeneratedAudioEdits({ sampleRate: 44100, channels: [new Float32Array([1])] }, { leadSeconds: 0.00149, gainDb: 0 }).channels[0].length, 45, "lead rounds to milliseconds before samples");
+assert.equal(applyGeneratedAudioEdits({ sampleRate: 1000, channels: [new Float32Array([0.1])] }, { leadSeconds: 0, gainDb: 1.234 }).channels[0][0], Math.fround(Math.fround(0.1) * 10 ** (1.23 / 20)), "stored gain rounds to two decimals without new loudness analysis");
+// Compare against the actual producer filter, documenting a real envelope delta.
+const transientRaw = Buffer.alloc(transientLeft.length * 4);
+transientLeft.forEach((v, i) => transientRaw.writeFloatLE(v, i * 4));
+const ffmpegLimited = execFileSync("ffmpeg", ["-v", "error", "-f", "f32le", "-ar", "1000", "-ac", "1", "-i", "pipe:0", "-af", "volume=6.00dB,alimiter=limit=0.891:level=disabled:latency=1", "-f", "f32le", "pipe:1"], { input: transientRaw });
+assert.equal(ffmpegLimited.length / 4, 200, "producer latency compensation also keeps frame count");
+const limiterDelta = Math.max(...limited.channels[0].map((v, i) => Math.abs(v - ffmpegLimited.readFloatLE(i * 4))));
+assert.ok(limiterDelta > 1e-4, "browser linear attack/exponential release is explicitly not FFmpeg's adaptive envelope");
+process.stdout.write(`lookahead limiter: unchanged200frames, linked stereo, peak0.891, anticipatory5ms/release50ms; measured maximum FFmpeg PCM delta=${limiterDelta.toFixed(6)} (not waveform-equivalent)\n`);
 for (const patch of [
   { mapId: "5E" }, { archiveSha256: "a".repeat(40) }, { sourceVersionHash: "b".repeat(64) },
   { sourceDownloadUrl: "http://cdn.beatsaver.com/song.zip" }, { entry: "../audio.wav" },
