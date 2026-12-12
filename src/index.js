@@ -4,7 +4,7 @@ export { parseBeatMapDifficulty, AuthoringParseError } from "./beatmap.js";
 export { canonicalJson, prefixedSha256, sha256Hex } from "./canonical.js";
 export { convertDifficulty, reprocessBoxingChart } from "./converter.js";
 export { bakeMusicalVariantPlan, bakeAuthoredVariantPlan, bakeAuthoredStanceActions } from "./musical-variant-planner.js";
-export { musicalVariantAnnotationsSchema, musicalVariantAnnotationsV3Schema, musicalVariantAnnotationsV4Schema, validateMusicalVariantAnnotations } from "./musical-variant-annotations.js";
+export { musicalVariantAnnotationsSchema, musicalVariantAnnotationsV3Schema, musicalVariantAnnotationsV4Schema, musicalVariantAnnotationsV5Schema, validateMusicalVariantAnnotations, validateMusicalKneePlan } from "./musical-variant-annotations.js";
 export { canonicalConverterProfile, converterProfileClass, normalizeConverterProfile, prototypeReachConverterProfile } from "./converter-profile.js";
 export {
   boxingPrototypeContractId,

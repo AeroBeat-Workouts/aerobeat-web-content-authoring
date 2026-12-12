@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { bakeMusicalKneePlan, bakeMusicalVariantPlan } from "@aerobeat/web-content-authoring/musical-variant-planner";
 import {
-  musicalVariantAnnotationsSchema, musicalVariantAnnotationsV2Schema,
+  musicalVariantAnnotationsSchema, musicalVariantAnnotationsV2Schema, musicalVariantAnnotationsV5Schema,
   validateMusicalKneePlan, validateMusicalVariantAnnotations, validateMusicalVariantPackageBinding
 } from "@aerobeat/web-content-authoring/musical-variant-annotations";
 import { maximumAuthoredTimelineMs } from "@aerobeat/web-contracts/authored-timing";
@@ -196,3 +196,51 @@ reject((root) => {
 assert.throws(() => validateMusicalVariantPackageBinding(positive, packageRecord, `sha256:${"b".repeat(64)}`));
 assert.throws(() => validateMusicalVariantPackageBinding(positive, { ...packageRecord, charts: [{ chartId: "flow" }] }, packageHash));
 process.stdout.write(`musical knee annotations: planner outputs, v1/v2 closure, same-reference binding and ${rejected} malformed cases passed\n`);
+
+assert.equal(musicalVariantAnnotationsV5Schema.properties.plannerVersion.const, "5.0.0");
+const mixed = { variant: "mixed", initialState: { mode: "flow" }, cueDurationMs: 2400, transitions: [] };
+for (const turns of [false, true]) {
+  const { cueLeadMs, ...turnPolicy } = policy;
+  const route = { variant: turns ? "lane-turns" : "full-circle", initialState: { clockPosition: 12, headingDegrees: 0 }, transitions: [] };
+  const legacy = { ...fixture(), schemaVersion: turns ? 4 : 3, plannerVersion: turns ? "4.0.0" : "3.0.0",
+    policy: turns ? turnPolicy : policy, plans: [mixed, route], stanceActions: [] };
+  assert.equal(validateMusicalVariantAnnotations(legacy), legacy);
+  const next = { ...legacy, schemaVersion: 5, plannerVersion: "5.0.0" };
+  assert.throws(() => validateMusicalVariantAnnotations(next), /endpoint/);
+  for (const plan of next.kneePlans) {
+    validateMusicalKneePlan(plan, durationMs);
+    assert.equal(plan.cues.length, 3);
+    for (const [index, cue] of plan.cues.entries()) {
+      const side = index === 1 ? "right" : "left";
+      cue.endpointSide = cue.placement.side = side;
+      cue.actionType = side === "left" ? "knee_drop_left" : "knee_drop_right";
+    }
+    assert.equal(validateMusicalKneePlan(plan, durationMs, 5), plan);
+    for (const index of [0, 1]) {
+      const bad = structuredClone(plan), cue = bad.cues[index];
+      cue.endpointSide = cue.placement.side = index ? "left" : "right";
+      cue.actionType = index ? "knee_drop_left" : "knee_drop_right";
+      assert.throws(() => validateMusicalKneePlan(bad, durationMs, 5), /endpoint/);
+    }
+    for (const path of [["actionType"], ["placement", "side"]]) {
+      const bad = structuredClone(plan);
+      at(bad.cues[0], path.slice(0, -1))[path[path.length - 1]] = path.length === 1 ? "knee_drop_right" : "right";
+      assert.throws(() => validateMusicalKneePlan(bad, durationMs, 5), /endpoint/);
+    }
+    for (const key of Object.keys(plan.durations)) {
+      const bad = structuredClone(plan);
+      record(bad.durations)[key] = 0;
+      assert.throws(() => validateMusicalKneePlan(bad, durationMs, 5), /positive/);
+    }
+    for (const key of Object.keys(plan.cues[0].phases)) {
+      const bad = structuredClone(plan), phases = record(bad.cues[0].phases);
+      phases[key] = Number(phases[key]) + 1;
+      assert.throws(() => validateMusicalKneePlan(bad, durationMs, 5), /phase timing/);
+    }
+  }
+  assert.throws(() => validateMusicalVariantAnnotations(legacy), /endpoint/);
+  assert.equal(validateMusicalVariantPackageBinding(next, { ...packageRecord, song: { timing } }, packageHash), next);
+  validateMusicalVariantAnnotations({ ...next, plans: [route] });
+  assert.throws(() => validateMusicalVariantAnnotations({ ...next, policy: turns ? policy : turnPolicy }));
+}
+console.log("v5 alternating knees, exact phases, Mixed, baseline and lane-turns passed");

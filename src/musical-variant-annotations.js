@@ -141,6 +141,20 @@ export const musicalVariantAnnotationsV4Schema = {
   }
 };
 
+/** Alternating knees with either existing route contract, never a hybrid. */
+export const musicalVariantAnnotationsV5Schema = {
+  ...structuredClone(musicalVariantAnnotationsV3Schema),
+  required: [...musicalVariantAnnotationsV3Schema.required, "kneePlans"],
+  properties: {
+    ...structuredClone(musicalVariantAnnotationsV3Schema.properties),
+    schemaVersion: { const: 5 }, plannerVersion: { const: "5.0.0" },
+    policy: true, plans: true
+  },
+  oneOf: [musicalVariantAnnotationsV3Schema, musicalVariantAnnotationsV4Schema].map(({ properties }) => ({
+    properties: structuredClone({ policy: properties.policy, plans: properties.plans })
+  }))
+};
+
 /**
  * Validate standalone sidecar data, never existing song-package fields.
  * Does not recompute canonical beat mapping, acoustic shift, or chart reservations:
@@ -153,23 +167,25 @@ export const musicalVariantAnnotationsV4Schema = {
 export function validateMusicalVariantAnnotations(value) {
   const versionDescriptor = value && typeof value === "object" ? Object.getOwnPropertyDescriptor(value, "schemaVersion") : undefined;
   const version = versionDescriptor && "value" in versionDescriptor ? versionDescriptor.value : undefined;
-  const v2 = version === 2, v3 = version === 3, v4 = version === 4;
-  const authoredVersion = v3 || v4;
-  const hasKnees = v2 || (authoredVersion && Object.hasOwn(/** @type {object} */ (value), "kneePlans"));
+  const v5 = version === 5;
+  const authoredVersion = version === 3 || version === 4 || v5;
+  const hasKnees = version === 2 || v5 || (authoredVersion && Object.hasOwn(/** @type {object} */ (value), "kneePlans"));
   const keys = ["schema", "schemaVersion", "plannerVersion", "durationMs", "policy", "lateJudgementMs", "activityIntervalsMs", "chartBindings", "plans"];
   const root = object(value, [...keys, ...(hasKnees ? ["kneePlans"] : []), ...(authoredVersion ? ["stanceActions"] : [])]);
-  if (root.schema !== "aerobeat.musical-variants" || root.schemaVersion !== (v4 ? 4 : v3 ? 3 : v2 ? 2 : 1) || root.plannerVersion !== (v4 ? "4.0.0" : v3 ? "3.0.0" : v2 ? "2.0.0" : "1.0.0")) throw new TypeError("Unsupported musical variant annotation version");
+  if (root.schema !== "aerobeat.musical-variants" || ![1, 2, 3, 4, 5].includes(version) || root.schemaVersion !== version || root.plannerVersion !== `${version}.0.0`) throw new TypeError("Unsupported musical variant annotation version");
   const duration = number(root.durationMs);
   if (hasKnees) {
     let previousProfile = "";
     for (const plan of kneeArray(root.kneePlans, 3, 1)) {
-      validateMusicalKneePlan(plan, duration);
+      validateMusicalKneePlan(plan, duration, version);
       const profile = kneeHands(packageData(plan, "hands"));
       if (profile <= previousProfile) throw new TypeError("Knee plans must have unique ascending hand profiles");
       previousProfile = profile;
     }
   }
   number(root.lateJudgementMs);
+  // Only the lane-turns contract omits the global cue lead.
+  const v4 = version === 4 || (v5 && !Object.hasOwn(/** @type {object} */ (root.policy), "cueLeadMs"));
   const policy = object(root.policy, v4 ? policyKeys.filter((key) => key !== "cueLeadMs") : policyKeys);
   const cueLead = v4 ? 0 : number(policy.cueLeadMs, Number.MAX_VALUE), recovery = number(policy.recoveryMs, Number.MAX_VALUE), spacing = number(policy.minimumSpacingMs, Number.MAX_VALUE);
   number(policy.maximumShiftMs, Number.MAX_VALUE);
@@ -290,9 +306,11 @@ export function validateMusicalVariantAnnotations(value) {
  * @template T
  * @param {T} value
  * @param {number} durationMs
+ * @param {number} [schemaVersion] Default 2 preserves historical single-hand endpoints.
  * @returns {T} The same plan, without mutation or copying.
  */
-export function validateMusicalKneePlan(value, durationMs) {
+export function validateMusicalKneePlan(value, durationMs, schemaVersion = 2) {
+  if (![2, 3, 4, 5].includes(schemaVersion)) throw new TypeError("Unsupported knee schema version");
   number(durationMs);
   const plan = object(value, ["hands", "durations", "cues", "reservations"]);
   const profile = kneeHands(plan.hands);
@@ -309,7 +327,7 @@ export function validateMusicalKneePlan(value, durationMs) {
     const candidate = text(cue.sourceCandidateId), eventId = text(cue.eventId, 280);
     if (eventId !== `knee:${profile}:drop:${candidate}` || ids.has(eventId) || kneeHands(cue.hands) !== profile) throw new TypeError("Invalid knee cue identity/hands");
     ids.add(eventId);
-    const endpoint = profile === "left+right" ? (index % 2 === 0 ? "left" : "right") : profile;
+    const endpoint = schemaVersion === 5 || profile === "left+right" ? (index % 2 === 0 ? "left" : "right") : profile;
     const placement = object(cue.placement, ["kind", "side"]);
     if (cue.endpointSide !== endpoint || cue.actionType !== `knee_drop_${endpoint}` || placement.kind !== "calibrated_upper_reach" || placement.side !== endpoint) throw new TypeError("Invalid knee endpoint action/placement");
     const phases = object(cue.phases, ["prepareStartMs", "holdStartMs", "descentStartMs", "contactMs", "recoveryEndMs"]);
@@ -318,6 +336,7 @@ export function validateMusicalKneePlan(value, durationMs) {
     // Use the planner's exact subtraction order rather than subtracting adjacent
     // phases back into durations, which loses precision for fractional milliseconds.
     if (descending !== contact - descent || held !== descending - hold || start !== held - prepare || end !== contact + recovery ||
+        (schemaVersion === 5 && (start === held || held === descending || descending === contact || contact === end)) ||
         start > held || held > descending || descending > contact || contact > end || contact <= previousContact || start <= previousEnd) throw new RangeError("Invalid knee phase timing/order");
     const reservation = object(reservations[index], ["eventId", "hands", "startMs", "endMs"]);
     if (reservation.eventId !== eventId || kneeHands(reservation.hands) !== profile || reservation.startMs !== start || reservation.endMs !== end) throw new TypeError("Knee reservation must cover its complete cue window");
@@ -361,7 +380,7 @@ export function validateMusicalVariantPackageBinding(value, packageRecord, packa
   if (!binding || binding.packageHash !== packageHash) throw new TypeError("Musical variant package binding mismatch");
   const boundIds = array(binding.chartIds, 4_096, 1);
   if (boundIds.length !== chartIds.length || chartIds.some((id, index) => id !== boundIds[index])) throw new TypeError("Musical variant chart binding mismatch");
-  if (root.schemaVersion === 3 || root.schemaVersion === 4) {
+  if (root.schemaVersion === 3 || root.schemaVersion === 4 || root.schemaVersion === 5) {
     // Runtime snapshots use null-prototype data records; canonical timing accepts
     // ordinary records. Copy only already-checked exact data fields, not getters.
     const timing = object(packageData(packageData(packageRecord, "song"), "timing"), ["anchorMs", "tempoSegments", "stopSegments", "timeSignatureSegments"]);
