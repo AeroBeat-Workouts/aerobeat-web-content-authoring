@@ -39,6 +39,12 @@ The browser locks the canonical contract, recipes, rulesets, event IDs, lineage,
 
 `fixtures/boxing-prototype-golden-v1.json` records the historical Godot hashes and browser semantic hash; neither it nor its old algorithm is a current same-side proof. The historical hash `sha256:8266e55e54f65dcb9d5949decfa993707581401869f15bc58cf4d134ad9d0daa` remains unchanged. Its sanitized reversed-source guard now authors `[9,10]` while preserving `sourcePair:[6,5]` as evidence. New browser Boxing content hash `sha256:b16d70cb578d3acb9e13220af8137e23297e8526777389e09d09eba03e911dce`, package hash `sha256:23c9fc6d76a7b21e46edddb8c56ed87296d50492568c5a425647b1e6f3b5dee6`, and semantic hash `sha256:755fe6891e8a4358a343feb4acb1ed746ef4bae5c497b04843ccf916ccdcf464` are explicitly next-version browser identities, not newly verified Godot parity. The prior `fixtures/task11-source-matrix-v1.json` and its hash remain unchanged historical synthetic evidence; the independent v2 source matrix omits the retired requested modifier and checks acceptance in the current sibling runtime. There is no new Godot same-side source/hashes, so exact cross-language same-side parity cannot be claimed.
 
+## Selected knee annotations (schema 5, planner 5.0.0)
+
+For selected knees ON, `musicalVariantAnnotationsV5Schema` requires `kneePlans` and `stanceActions`. `validateMusicalKneePlan(plan, durationMs, 5)` checks left-first alternating endpoints in each grab profile, matching action and placement, and exact positive phases. Hands still identify the grab and reservation. The two-argument validator and ordinary v2 import retain fixed single-hand endpoints. Versions 1–4 are unchanged.
+
+Keep the v3 policy with `cueLeadMs` for the full-circle baseline, or the v4 policy without it for `lane-turns`. Either supports Mixed. No package, timing or compiler identity change is required.
+
 ## Service
 
 ```js
