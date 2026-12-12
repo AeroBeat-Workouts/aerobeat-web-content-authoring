@@ -184,10 +184,10 @@ export function validateMusicalVariantAnnotations(value) {
     }
   }
   number(root.lateJudgementMs);
-  // Only the lane-turns contract omits the global cue lead.
-  const v4 = version === 4 || (v5 && !Object.hasOwn(/** @type {object} */ (root.policy), "cueLeadMs"));
-  const policy = object(root.policy, v4 ? policyKeys.filter((key) => key !== "cueLeadMs") : policyKeys);
-  const cueLead = v4 ? 0 : number(policy.cueLeadMs, Number.MAX_VALUE), recovery = number(policy.recoveryMs, Number.MAX_VALUE), spacing = number(policy.minimumSpacingMs, Number.MAX_VALUE);
+  const routes = array(root.plans, version === 4 ? 2 : 3, 1);
+  const laneTurns = version === 4 || (v5 && routes.some((entry) => packageData(entry, "variant") === "lane-turns"));
+  const policy = object(root.policy, laneTurns ? policyKeys.filter((key) => key !== "cueLeadMs") : policyKeys);
+  const cueLead = laneTurns ? 0 : number(policy.cueLeadMs, Number.MAX_VALUE), recovery = number(policy.recoveryMs, Number.MAX_VALUE), spacing = number(policy.minimumSpacingMs, Number.MAX_VALUE);
   number(policy.maximumShiftMs, Number.MAX_VALUE);
   const beatStep = number(policy.beatStep, Number.MAX_VALUE);
   if (beatStep === 0) throw new RangeError("beatStep must be positive");
@@ -214,12 +214,12 @@ export function validateMusicalVariantAnnotations(value) {
   }
   let previousVariant = -1;
   const ids = new Set();
-  for (const entry of array(root.plans, v4 ? 2 : 3, 1)) {
+  for (const entry of routes) {
     const hasCueDuration = authoredVersion && entry !== null && typeof entry === "object" && Object.hasOwn(entry, "cueDurationMs");
     const plan = object(entry, ["variant", "initialState", "transitions", ...(hasCueDuration ? ["cueDurationMs"] : [])]);
     const planCueLead = hasCueDuration ? number(plan.cueDurationMs) : cueLead;
-    const variant = text(plan.variant), rank = (v4 ? ["mixed", "lane-turns"] : variants).indexOf(variant);
-    if (v4 && ((variant === "mixed" && !hasCueDuration) || (variant === "lane-turns" && hasCueDuration))) throw new TypeError("V4 requires Mixed cueDurationMs and forbids lane-turns cueDurationMs");
+    const variant = text(plan.variant), rank = (laneTurns ? ["mixed", "lane-turns"] : variants).indexOf(variant);
+    if (laneTurns && ((variant === "mixed" && !hasCueDuration) || (variant === "lane-turns" && hasCueDuration))) throw new TypeError("V4 requires Mixed cueDurationMs and forbids lane-turns cueDurationMs");
     if (rank <= previousVariant || rank === -1) throw new TypeError("Variants must be unique in canonical order");
     previousVariant = rank;
     state(plan.initialState, variant, 0);
@@ -234,7 +234,7 @@ export function validateMusicalVariantAnnotations(value) {
       if (id !== `${variant}:${candidateKey}` || ids.has(id) || candidates.has(candidateKey)) throw new TypeError("Invalid or duplicate transition identity");
       ids.add(id); candidates.add(candidateKey);
       const cue = number(cut.cueTimeMs, duration), time = number(cut.cutTimeMs, duration), beat = number(cut.authoredBeat, Number.MAX_SAFE_INTEGER);
-      if ((v4 ? cue >= time : cue > time) || (!(v4 && variant === "lane-turns") && cue !== time - planCueLead) || time + recovery > duration || cue <= previousRecovery || time - previousCut < spacing || beat <= previousBeat) throw new RangeError("Invalid transition timing/order");
+      if ((laneTurns ? cue >= time : cue > time) || (!(laneTurns && variant === "lane-turns") && cue !== time - planCueLead) || time + recovery > duration || cue <= previousRecovery || time - previousCut < spacing || beat <= previousBeat) throw new RangeError("Invalid transition timing/order");
       // Closed activity/preparation/recovery intervals must not touch.
       if (activities.some(({ start, end }) => start <= time + recovery && end >= cue)) throw new RangeError("Transition overlaps scheduled activity");
       state(cut.state, variant, index + 1, authoredVersion && cut.sourceCandidateKind === "authored");
@@ -247,7 +247,7 @@ export function validateMusicalVariantAnnotations(value) {
       previousCut = time; previousRecovery = time + recovery; previousBeat = beat;
     }
   }
-  if (v4 && previousVariant !== 1) throw new TypeError("V4 requires exactly one lane-turns plan");
+  if (laneTurns && previousVariant !== 1) throw new TypeError("V4 requires exactly one lane-turns plan");
   if (authoredVersion) {
     const plans = /** @type {Record<string, unknown>[]} */ (root.plans);
     const mixed = plans.find((plan) => plan.variant === "mixed");
