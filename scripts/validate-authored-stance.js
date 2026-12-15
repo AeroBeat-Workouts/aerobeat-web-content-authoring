@@ -44,6 +44,18 @@ const before = JSON.stringify(input);
 const baked = bakeAuthoredStanceActions(input);
 assert.deepEqual(baked, [{ id: "at-stop", authoredBeat: 4, targetStance: "right-front", actionType: "stance_switch", startTimeMs: 2875, endTimeMs: 3875 }]);
 assert.equal(JSON.stringify(input), before);
+const boxing = { variant: "mixed", initialState: { mode: "boxing" }, transitions: [] };
+const boxingInput = { ...input, mixedPlan: boxing, transitionPlans: [], actions: [
+  { ...actions[0], authoredBeat: 0 }, actions[1]
+] };
+const throughout = bakeAuthoredStanceActions(boxingInput);
+assert.deepEqual(throughout.map(({ startTimeMs, endTimeMs }) => [startTimeMs, endTimeMs]), [[125, 1125], [9875, 10875]]);
+const boxingPacket = { ...fixture(), plans: [boxing], stanceActions: throughout };
+assert.equal(validateMusicalVariantAnnotations(boxingPacket), boxingPacket);
+assert.throws(() => validateMusicalVariantAnnotations({ ...boxingPacket, plans: [{ ...boxing, initialState: { mode: "flow" } }] }), /Whole stance/);
+assert.throws(() => validateMusicalVariantAnnotations({ ...boxingPacket, plans: [{ ...boxing, transitions: mixedPlan.transitions }] }), /alternating Mixed/);
+assert.throws(() => validateMusicalVariantAnnotations({ ...boxingPacket, stanceActions: [{ ...throughout[0], endTimeMs: 1124 }] }), /stance span/);
+assert.throws(() => bakeAuthoredStanceActions({ ...boxingInput, transitionPlans: [{ plan: { ...boxing, initialState: { mode: "flow" } }, recoveryMs: 0 }] }), /mismatch/);
 assert.deepEqual(bakeAuthoredStanceActions({ ...input, occupiedIntervalsMs: [{ startMs: 3875, endMs: 4000 }] }), []);
 const extraCandidate = { ...actions[0], extra: true };
 assert.throws(() => bakeAuthoredStanceActions({ ...input, actions: [extraCandidate] }));

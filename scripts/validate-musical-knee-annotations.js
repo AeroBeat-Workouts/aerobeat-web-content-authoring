@@ -199,12 +199,18 @@ process.stdout.write(`musical knee annotations: planner outputs, v1/v2 closure, 
 
 assert.equal(musicalVariantAnnotationsV5Schema.properties.plannerVersion.const, "5.0.0");
 const mixed = { variant: "mixed", initialState: { mode: "flow" }, cueDurationMs: 2400, transitions: [] };
+const boxing = { ...mixed, initialState: { mode: "boxing" } };
+for (const old of [v1Fixture(), fixture()]) {
+  assert.throws(() => validateMusicalVariantAnnotations({ ...old, plans: [{ variant: "mixed", initialState: boxing.initialState, transitions: [] }] }), /alternating Mixed/);
+}
+const stance = { id: "last", actionType: "stance_switch", targetStance: "left-front", authoredBeat: 38, startTimeMs: 19000, endTimeMs: 20000 };
 for (const turns of [false, true]) {
   const { cueLeadMs, ...turnPolicy } = policy;
   const route = { variant: turns ? "lane-turns" : "full-circle", initialState: { clockPosition: 12, headingDegrees: 0 }, transitions: [] };
   const legacy = { ...fixture(), schemaVersion: turns ? 4 : 3, plannerVersion: turns ? "4.0.0" : "3.0.0",
     policy: turns ? turnPolicy : policy, plans: [mixed, route], stanceActions: [] };
   assert.equal(validateMusicalVariantAnnotations(legacy), legacy);
+  validateMusicalVariantAnnotations({ ...legacy, plans: [boxing, route], stanceActions: [stance] });
   const next = { ...legacy, schemaVersion: 5, plannerVersion: "5.0.0" };
   assert.throws(() => validateMusicalVariantAnnotations(next), /endpoint/);
   for (const plan of next.kneePlans) {
@@ -240,6 +246,8 @@ for (const turns of [false, true]) {
   }
   assert.throws(() => validateMusicalVariantAnnotations(legacy), /endpoint/);
   assert.equal(validateMusicalVariantPackageBinding(next, { ...packageRecord, song: { timing } }, packageHash), next);
+  const boxingPacket = { ...next, plans: [boxing, route], stanceActions: [stance] };
+  assert.equal(validateMusicalVariantPackageBinding(boxingPacket, { ...packageRecord, song: { timing } }, packageHash), boxingPacket);
   validateMusicalVariantAnnotations({ ...next, plans: [route] });
   assert.throws(() => validateMusicalVariantAnnotations({ ...next, policy: turns ? policy : turnPolicy }));
 }

@@ -222,10 +222,10 @@ export function validateMusicalVariantAnnotations(value) {
     if (laneTurns && ((variant === "mixed" && !hasCueDuration) || (variant === "lane-turns" && hasCueDuration))) throw new TypeError("V4 requires Mixed cueDurationMs and forbids lane-turns cueDurationMs");
     if (rank <= previousVariant || rank === -1) throw new TypeError("Variants must be unique in canonical order");
     previousVariant = rank;
-    state(plan.initialState, variant, 0);
+    const transitions = array(plan.transitions, 4_096);
+    state(plan.initialState, variant, 0, authoredVersion && transitions.length === 0);
     let previousCut = -Infinity, previousRecovery = -Infinity, previousBeat = -Infinity, previousHeading = 0;
     const candidates = new Set();
-    const transitions = array(plan.transitions, 4_096);
     for (let index = 0; index < transitions.length; index += 1) {
       const cut = object(transitions[index], ["id", "sourceCandidateId", "sourceCandidateKind", "cueTimeMs", "cutTimeMs", "authoredBeat", "state"]);
       const id = text(cut.id, 280), candidate = text(cut.sourceCandidateId);
@@ -287,7 +287,7 @@ export function validateMusicalVariantAnnotations(value) {
       number(cue.authoredBeat, Number.MAX_SAFE_INTEGER);
       const start = number(cue.startTimeMs, duration), end = number(cue.endTimeMs, duration);
       if (end !== start + 1000 || start <= previousEnd) throw new RangeError("Invalid stance span/order");
-      let mode = "flow";
+      let mode = /** @type {{mode:string}} */ (mixed?.initialState).mode;
       for (const cut of /** @type {{cutTimeMs:number,state:{mode:string}}[]} */ (mixed?.transitions ?? [])) {
         if (cut.cutTimeMs <= start) mode = cut.state.mode;
         else if (cut.cutTimeMs <= end) throw new RangeError("Stance crosses Mixed mode cut");
@@ -443,6 +443,7 @@ function text(value, maximum = 256) {
 function state(value, variant, index, authored = false) {
   if (variant === "mixed") {
     const record = object(value, ["mode"]);
+    if (authored && index === 0 && record.mode === "boxing") return;
     if (record.mode !== (index % 2 === 0 ? "flow" : "boxing")) throw new TypeError("Invalid alternating Mixed state");
   } else {
     const record = object(value, ["clockPosition", "headingDegrees"]);

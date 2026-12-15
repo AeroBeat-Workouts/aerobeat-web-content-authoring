@@ -218,7 +218,8 @@ export function bakeAuthoredStanceActions(input) {
     planVariants.add(entry.plan.variant);
     if (entry.plan.variant === "mixed") {
       // Structural equality of validated plain data, independent of key order.
-      if (entry.plan.transitions.length !== mixedPlan.transitions.length || entry.plan.transitions.some((cut, i) =>
+      if (JSON.stringify(entry.plan.initialState) !== JSON.stringify(mixedPlan.initialState) ||
+          entry.plan.transitions.length !== mixedPlan.transitions.length || entry.plan.transitions.some((cut, i) =>
         Object.keys(cut).some((key) => key === "state" ? JSON.stringify(cut.state) !== JSON.stringify(mixedPlan.transitions[i].state) : Reflect.get(cut, key) !== Reflect.get(mixedPlan.transitions[i], key)))) throw new TypeError("Mixed reservation plan mismatch");
       mixedReserved = true;
     }
@@ -253,7 +254,7 @@ export function bakeAuthoredStanceActions(input) {
     try { startTimeMs = mapBeat(action.authoredBeat); } catch (error) { if (error instanceof RangeError) continue; throw error; }
     const endTimeMs = startTimeMs + 1000;
     if (endTimeMs > durationMs || overlaps(merged, startTimeMs, endTimeMs) || accepted.some((span) => span.endTimeMs >= startTimeMs)) continue;
-    let mode = "flow", crossesCut = false;
+    let mode = /** @type {{mode:string}} */ (mixedPlan.initialState).mode, crossesCut = false;
     for (const cut of mixedPlan.transitions) {
       if (cut.cutTimeMs <= startTimeMs) mode = /** @type {{mode:string}} */ (cut.state).mode;
       else if (cut.cutTimeMs <= endTimeMs) crossesCut = true;
