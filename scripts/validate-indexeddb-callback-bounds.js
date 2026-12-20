@@ -31,10 +31,16 @@ for (const [hostileKind, operation] of hostileCases) {
   const adapter = createIndexedDbPersistenceAdapter({ indexedDB, databaseName: name });
   const expectedMessage = hostileKind === "package" ? "Stored package record shape is invalid" : hostileKind === "collection" ? "Stored collection shape is invalid" : "Stored shared asset shape is invalid";
   const outcome = await settledOnce(invoke(adapter, operation, hostileKind === "package" && (operation === "get" || operation === "getForExport") ? "hostile" : "target"), 1000);
-  assert.equal(outcome.status, "rejected", `${hostileKind}/${operation} must reject`);
-  assert.equal(outcome.error?.name, "AeroAuthoringStorageError");
-  assert.equal(outcome.error?.code, "storage_record_invalid");
-  assert.equal(outcome.error?.message, expectedMessage);
+  if (hostileKind === "package" && (operation === "list" || operation === "listCollections")) {
+    assert.equal(outcome.status, "fulfilled");
+    assert.equal(outcome.value.length, 2);
+    assert.ok(outcome.value.some((row) => operation === "list" ? row.key === "hostile" : row.collectionId === "legacy:hostile"));
+  } else {
+    assert.equal(outcome.status, "rejected", `${hostileKind}/${operation} must reject`);
+    assert.equal(outcome.error?.name, "AeroAuthoringStorageError");
+    assert.equal(outcome.error?.code, "storage_record_invalid");
+    assert.equal(outcome.error?.message, expectedMessage);
+  }
   const after = await inspect(name);
   assert.deepEqual(after, before, `${hostileKind}/${operation} must atomically roll back without package, collection, or asset loss`);
   adapter.destroy();

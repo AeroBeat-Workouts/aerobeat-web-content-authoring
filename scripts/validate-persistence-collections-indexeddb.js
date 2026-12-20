@@ -1,7 +1,8 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import { indexedDB } from "fake-indexeddb";
+import { mock } from "node:test";
+import { IDBIndex, IDBObjectStore, indexedDB } from "fake-indexeddb";
 import { canonicalJson, createAeroWebContentAuthoringService, createIndexedDbPersistenceAdapter, prefixedSha256 } from "../src/index.js";
 
 const name = `collections-v3-${Date.now()}-${Math.random()}`;
@@ -140,7 +141,87 @@ const hostileAdapter=createIndexedDbPersistenceAdapter({indexedDB,databaseName:h
 await assert.rejects(()=>hostileAdapter.list(),hasCode("storage_migration_invalid"),"unknown DB6 shape must fail with one bounded migration error");hostileAdapter.destroy();
 const hostileRaw=await inspectDatabase(hostileName);assert.equal(hostileRaw.version,6,"hostile migration must abort the complete versionchange transaction");assert.equal(hostileRaw.packages.find((row)=>row.key==="valid-before").schemaVersion,6);assert.equal(hostileRaw.packages.find((row)=>row.key==="hostile").unknownHostileField,true);await deleteDatabase(hostileName);
 
-console.log("Fake IndexedDB DB8 collection/shared-asset, non-destructive DB4/DB5/DB6 migration, and v3 palette-history preservation/list/export/delete/reimport validation passed.");
+const v8Name = `collections-v8-${crypto.randomUUID()}`;
+const stamps = /** @type {const} */ ({ schemaVersion: 8, flowCellOrientation: "aerobeat_top_left_v1", obstacleContract: "normalized_obstacle_v2" });
+const member = { ...record("member", "Hard", hash), ...stamps };
+const standalone = { ...standaloneRecord("solo", "Easy"), ...stamps, sourceCache: [{ path: "info.dat", bytes }] };
+const collection = { ...batch("group", [member], hash, bytes).collection, ...stamps };
+await seedDatabase(v8Name, 8, [member, standalone], [{ contentHash: hash, bytes, byteLength: bytes.length }], [collection]);
+const v8Adapter = createIndexedDbPersistenceAdapter({ indexedDB, databaseName: v8Name });
+const library = createAeroWebContentAuthoringService({ persistence: v8Adapter });
+try {
+  const spies = [IDBObjectStore.prototype, IDBIndex.prototype].flatMap((prototype) =>
+    ["get", "getAll", "getAllRecords", "openCursor"].filter((method) => method in prototype)
+      .map((method) => ({ method, spy: mock.method(/** @type {any} */ (prototype), method) })));
+  const keys = mock.method(IDBObjectStore.prototype, "getAllKeys");
+  function payloadReads() {
+    return spies.flatMap(({ method, spy }) => spy.mock.calls.flatMap(({ this: receiver, arguments: args }) => {
+      const store = receiver instanceof IDBIndex ? receiver.objectStore : receiver;
+      return ["packages", "assets"].includes(store.name) ? [[store.name, method, args[0]]] : [];
+    }));
+  }
+  const summaries = await library.listCollections();
+  assert.ok(keys.mock.calls.some(({ this: store }) => store instanceof IDBObjectStore && store.name === "packages"));
+  assert.deepEqual(payloadReads(), [["packages", "get", "solo"]], "only the missing standalone may need a payload");
+  assert.equal(summaries.length, 2);
+  assert.ok(summaries.every((row) => !("sourceProvider" in row) && !("sourceId" in row) && !("sourceVersionHash" in row)));
+  const withSource = await library.listCollections({ includeSource: true });
+  assert.deepEqual(withSource, summaries.map((row) => row.collectionId === "group"
+    ? { ...row, sourceProvider: "synthetic", sourceId: "song", sourceVersionHash: "version" }
+    : { ...row, sourceProvider: "legacy", sourceId: "solo", sourceVersionHash: "legacy" }));
+  const packages = await library.listPackages();
+  assert.deepEqual(packages.map(({ key, difficulty, assetCount, sourceCacheCount }) => [key, difficulty, assetCount, sourceCacheCount]), [["member", "Hard", 0, 0], ["solo", "Easy", 1, 1]]);
+  assert.deepEqual(payloadReads(), [["packages", "get", "solo"]]);
+  await legacyWrite(false);
+  assert.deepEqual((await library.listPackages()).map(row => row.key), ["member"]);
+  assert.deepEqual((await library.listCollections()).map(row => row.collectionId), ["group"]);
+  assert.deepEqual(payloadReads(), [["packages", "get", "solo"]]);
+  await legacyWrite(true);
+  assert.deepEqual(await library.listCollections(), summaries);
+  assert.deepEqual(await library.listPackages(), packages);
+  assert.deepEqual(payloadReads(), [["packages", "get", "solo"], ["packages", "get", "solo"]]);
+
+  const writes = mock.method(IDBObjectStore.prototype, "put");
+  await v8Adapter.putCollection(batch("group", [member], hash, bytes));
+  await v8Adapter.put(standalone);
+  for (const key of ["member", "solo"]) {
+    const row = writes.mock.calls.find(call => call.this instanceof IDBObjectStore && call.this.name === "packages" && call.arguments[0].key === key);
+    assert.ok(row?.this instanceof IDBObjectStore);
+    const meta = writes.mock.calls.find(call => call.this instanceof IDBObjectStore && call.this.name === "meta" && call.arguments[0].key === `package-summary:${key}`);
+    assert.ok(meta?.this instanceof IDBObjectStore);
+    assert.equal(meta.this.transaction, row.this.transaction);
+    assert.equal(meta.arguments[0].summary.key, key);
+  }
+  const before = payloadReads();
+  await library.listCollections();
+  assert.deepEqual((await library.listPackages()).map(row => row.packageHash), [member.packageHash, standalone.packageHash]);
+  assert.deepEqual(payloadReads(), before);
+} finally {
+  mock.restoreAll();
+  library.destroy();
+  v8Adapter.destroy();
+}
+assert.equal((await inspectDatabase(v8Name)).version, 8);
+await deleteDatabase(v8Name);
+
+/** @param {boolean} add */
+function legacyWrite(add) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(v8Name, 8);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("packages", "readwrite");
+      const store = tx.objectStore("packages");
+      if (add) store.put(standalone);
+      else store.delete(standalone.key);
+      tx.oncomplete = () => { db.close(); resolve(undefined); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+
+console.log("Fake IndexedDB DB8 collection/shared-asset, DB4/DB5/DB6 migration, metadata-only lists, legacy writes, provenance and palette-history checks passed.");
 
 /** @param {string} collectionId @param {ReturnType<typeof record>[]} records @param {string} contentHash @param {Uint8Array} assetBytes */
 function batch(collectionId, records, contentHash, assetBytes) { return { collection: { collectionId, songName: "Song", sourceProvider: "synthetic", sourceId: "song", sourceVersionHash: "version", converterProfileId: "profile", converterProfileHash: "profile-hash", modifierIds: [], packageKeys: records.map((item) => item.key), packages: records.map((item) => ({ packageKey: item.key, packageId: /** @type {string} */ (item.package.packageId), difficultyId: /** @type {string} */ (/** @type {Record<string,unknown>} */ (item.package.source).difficulty), difficultyLabel: /** @type {string} */ (/** @type {Record<string,unknown>} */ (item.package.source).difficulty) })), createdAtMs: 1, schemaVersion: 3, writeToken: "batch" }, packages: records, assets: [{ contentHash, bytes: assetBytes }] }; }

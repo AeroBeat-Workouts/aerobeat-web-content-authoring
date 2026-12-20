@@ -283,7 +283,8 @@ export function createAeroWebContentAuthoringService(options = {}) {
     /** @param {(snapshot: ReturnType<typeof makeSnapshot>) => void} listener */
     subscribe(listener) { assertOpen(); if (typeof listener !== "function") throw authoringError("listener_invalid", "Listener must be a function"); listeners.add(listener); notify(listener); return () => listeners.delete(listener); },
     async listPackages() { assertOpen(); return deepFreeze(await persistence.list()); },
-    async listCollections() { assertOpen(); return deepFreeze(await persistence.listCollections()); },
+    /** @param {{includeSource?: boolean}} [options] */
+    async listCollections(options) { assertOpen(); return deepFreeze(await persistence.listCollections(options)); },
     /** @param {string} collectionId */
     async getCollection(collectionId) {
       assertOpen();

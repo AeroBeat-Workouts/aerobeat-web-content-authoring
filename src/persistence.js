@@ -9,6 +9,8 @@ import { flowChartSchemaId, flowChartSchemaVersion, flowCollidersRulesetId, flow
 
 export const authoringDatabaseName = "aerobeat-web-content-authoring";
 export const authoringDatabaseVersion = 8;
+const summaryPrefix = "package-summary:";
+/** @typedef {{includeSource?: boolean}} CollectionListOptions */
 export const authoringPersistenceNamespace = "aerobeat.authored-packages.v2";
 const correctedFlowCellOrientation = "aerobeat_top_left_v1";
 const legacyFlowCellOrientation = "beatsaber_bottom_left_legacy";
@@ -69,7 +71,8 @@ export function createMemoryPersistenceAdapter(options = {}) {
       replaceMap(records, stagedRecords); replaceMap(sharedAssets, stagedAssets); replaceMap(collections, stagedCollections);
       return collectionSummary(copy.collection);
     },
-    async listCollections() { assertOpen(); return collectionSummaries(records, collections); },
+    /** @param {CollectionListOptions} [options] */
+    async listCollections(options) { assertOpen(); return collectionSummaries([...records.values()].map(summaryFor), [...collections.values()], options); },
     /** @param {string} collectionId */
     async getCollection(collectionId) {
       assertOpen();
@@ -158,10 +161,15 @@ export function createIndexedDbPersistenceAdapter(options = {}) {
     async get(key) { return getIndexedDbPackage(await open(), key, false); },
     /** @param {string} key @param {import('./cooperative.js').CooperativeOptions} [readOptions] */
     async getForExport(key, readOptions) { return getIndexedDbPackage(await open(), key, true, readOptions); },
-    async list() { const values = await transaction(await open(), "packages", "readonly", (store) => store.getAll()); return cooperativeRead(packageListSteps(/** @type {StoredPackageRecord[]} */ (values))); },
+    async list() { const { packages } = await listMetadata(await open()); return packages.sort((a, b) => a.key.localeCompare(b.key)); },
     /** @param {unknown} batch @param {{signal?: AbortSignal, replaceCollectionId?: string}} [batchOptions] */
     async putCollection(batch, batchOptions = {}) { const copy=copyCollectionBatch(batch);assertNotAborted(batchOptions.signal);await runCooperatively(prepareWriteBatchSteps(copy));assertNotAborted(batchOptions.signal);await putIndexedDbCollection(await open(),copy,batchOptions.signal,batchOptions.replaceCollectionId);return collectionSummary(copy.collection); },
-    async listCollections() { return listIndexedDbCollections(await open()); },
+    /** @param {CollectionListOptions} [options] */
+    async listCollections(options) {
+      const { packages, collections } = await listMetadata(await open());
+      try { return collectionSummaries(packages, collections.map((value) => copyCollection(value)), options); }
+      catch (error) { throw boundedStorageError(error, "storage_record_invalid", "Stored collection metadata is invalid"); }
+    },
     /** @param {string} collectionId */
     async getCollection(collectionId) { return getIndexedDbCollection(await open(),collectionId); },
     /** @param {string} collectionId */
@@ -177,7 +185,7 @@ export function createIndexedDbPersistenceAdapter(options = {}) {
 }
 
 /** @param {IDBDatabase} database @param {StoredPackageRecord} record */
-function putIndexedDbPackage(database,record){return new Promise((resolve,reject)=>{const tx=database.transaction(["packages","assets","collections"],"readwrite");tx.objectStore("packages").put(record);garbageCollectIndexedDbAssets(tx);tx.oncomplete=()=>resolve(undefined);tx.onerror=()=>reject(transactionStorageError(tx,"indexeddb_transaction_failed","IndexedDB package transaction failed"));tx.onabort=()=>reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB package transaction aborted"));});}
+function putIndexedDbPackage(database,record){return new Promise((resolve,reject)=>{const tx=database.transaction(["packages","assets","collections","meta"],"readwrite");writePackage(tx,record);garbageCollectIndexedDbAssets(tx);tx.oncomplete=()=>resolve(undefined);tx.onerror=()=>reject(transactionStorageError(tx,"indexeddb_transaction_failed","IndexedDB package transaction failed"));tx.onabort=()=>reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB package transaction aborted"));});}
 /** @param {IDBDatabase} database @param {string} key @param {boolean} allowStale @param {import('./cooperative.js').CooperativeOptions} [readOptions] */
 async function getIndexedDbPackage(database,key,allowStale,readOptions) {
   const snapshot = await new Promise((resolve,reject) => {
@@ -212,31 +220,64 @@ function* packageReadSteps(value,rawAssets,allowStale){
   return yield* resolveRecordAssetsSteps(record,assets,allowStale,true);
 }
 /** @param {IDBDatabase} database @param {{collection:StoredCollectionRecord,packages:StoredPackageRecord[],assets:SharedAssetRecord[]}} batch @param {AbortSignal | undefined} signal @param {string | undefined} replaceCollectionId */
-function putIndexedDbCollection(database,batch,signal,replaceCollectionId){if(signal?.aborted)return Promise.reject(storageError("operation_aborted","Persistence operation was cancelled"));return new Promise((resolve,reject)=>{const tx=database.transaction(["assets","packages","collections"],"readwrite");let abortRequested=false,terminal=false;const cleanup=()=>signal?.removeEventListener("abort",cancel),safeAbort=()=>{if(abortRequested||terminal)return;abortRequested=true;try{tx.abort();}catch(error){if(!(error instanceof DOMException)||error.name!=="InvalidStateError")throw error;}},cancel=()=>{if(terminal||transactionCallbackErrors.has(tx))return;transactionCallbackErrors.set(tx,storageError("operation_aborted","Persistence operation was cancelled"));safeAbort();},terminalError=(code,message)=>transactionStorageError(tx,code,message);signal?.addEventListener("abort",cancel,{once:true});const write=()=>{for(const asset of batch.assets)tx.objectStore("assets").put(asset);for(const record of batch.packages)tx.objectStore("packages").put(record);tx.objectStore("collections").put(batch.collection);garbageCollectIndexedDbAssets(tx,safeAbort);};if(replaceCollectionId){const request=tx.objectStore("collections").get(replaceCollectionId);request.onsuccess=guardedIdbCallback(tx,()=>{const previous=request.result?copyCollection(request.result):null;if(!previous||previous.collectionId!==batch.collection.collectionId||previous.sourceProvider!==batch.collection.sourceProvider||previous.sourceId!==batch.collection.sourceId||previous.sourceVersionHash!==batch.collection.sourceVersionHash){transactionCallbackErrors.set(tx,storageError("collection_invalid","Replacement source does not match stored collection"));safeAbort();return;}for(const key of previous.packageKeys)tx.objectStore("packages").delete(key);write();},undefined,safeAbort);}else write();tx.oncomplete=()=>{terminal=true;cleanup();resolve(undefined);};tx.onerror=()=>{terminal=true;cleanup();reject(terminalError("indexeddb_transaction_failed","IndexedDB collection transaction failed"));};tx.onabort=()=>{terminal=true;cleanup();reject(terminalError("indexeddb_transaction_aborted","IndexedDB collection transaction aborted"));};});}
-/** @param {IDBDatabase} database */
-async function listIndexedDbCollections(database) {
-  const values = await new Promise((resolve, reject) => {
-    const tx = database.transaction(["packages", "collections"], "readonly");
-    const packageRequest = tx.objectStore("packages").getAll(), collectionRequest = tx.objectStore("collections").getAll();
-    tx.oncomplete = () => resolve({ records: packageRequest.result, collections: collectionRequest.result });
-    tx.onerror = () => reject(transactionStorageError(tx, "indexeddb_transaction_failed", "IndexedDB collection list failed"));
-    tx.onabort = () => reject(transactionStorageError(tx, "indexeddb_transaction_aborted", "IndexedDB collection list aborted"));
+function putIndexedDbCollection(database,batch,signal,replaceCollectionId){if(signal?.aborted)return Promise.reject(storageError("operation_aborted","Persistence operation was cancelled"));return new Promise((resolve,reject)=>{const tx=database.transaction(["assets","packages","collections","meta"],"readwrite");let abortRequested=false,terminal=false;const cleanup=()=>signal?.removeEventListener("abort",cancel),safeAbort=()=>{if(abortRequested||terminal)return;abortRequested=true;try{tx.abort();}catch(error){if(!(error instanceof DOMException)||error.name!=="InvalidStateError")throw error;}},cancel=()=>{if(terminal||transactionCallbackErrors.has(tx))return;transactionCallbackErrors.set(tx,storageError("operation_aborted","Persistence operation was cancelled"));safeAbort();},terminalError=(code,message)=>transactionStorageError(tx,code,message);signal?.addEventListener("abort",cancel,{once:true});const write=()=>{for(const asset of batch.assets)tx.objectStore("assets").put(asset);for(const record of batch.packages)writePackage(tx,record);tx.objectStore("collections").put(batch.collection);garbageCollectIndexedDbAssets(tx,safeAbort);};if(replaceCollectionId){const request=tx.objectStore("collections").get(replaceCollectionId);request.onsuccess=guardedIdbCallback(tx,()=>{const previous=request.result?copyCollection(request.result):null;if(!previous||previous.collectionId!==batch.collection.collectionId||previous.sourceProvider!==batch.collection.sourceProvider||previous.sourceId!==batch.collection.sourceId||previous.sourceVersionHash!==batch.collection.sourceVersionHash){transactionCallbackErrors.set(tx,storageError("collection_invalid","Replacement source does not match stored collection"));safeAbort();return;}for(const key of previous.packageKeys)removePackage(tx,key);write();},undefined,safeAbort);}else write();tx.oncomplete=()=>{terminal=true;cleanup();resolve(undefined);};tx.onerror=()=>{terminal=true;cleanup();reject(terminalError("indexeddb_transaction_failed","IndexedDB collection transaction failed"));};tx.onabort=()=>{terminal=true;cleanup();reject(terminalError("indexeddb_transaction_aborted","IndexedDB collection transaction aborted"));};});}
+/** @param {IDBTransaction} tx @param {StoredPackageRecord} record */
+function writePackage(tx, record) {
+  tx.objectStore("packages").put(record);
+  tx.objectStore("meta").put({ key: summaryPrefix + record.key, summary: summaryFor(record) });
+}
+/** @param {IDBTransaction} tx @param {string} key */
+function removePackage(tx, key) {
+  tx.objectStore("packages").delete(key);
+  tx.objectStore("meta").delete(summaryPrefix + key);
+}
+/** @param {IDBDatabase} database
+ * @returns {Promise<{packages: ReturnType<typeof summaryFor>[], collections: StoredCollectionRecord[]}>} */
+function listMetadata(database) {
+  return new Promise((resolve, reject) => {
+    // Serialize first-use backfill with other tabs, including older DB8 writers.
+    const tx = database.transaction(["packages", "collections", "meta"], "readwrite");
+    const store = tx.objectStore("packages"), meta = tx.objectStore("meta");
+    const collections = tx.objectStore("collections").getAll();
+    const cached = meta.getAll();
+    const keys = store.getAllKeys();
+    /** @type {ReturnType<typeof summaryFor>[]} */
+    const packages = [];
+    keys.onsuccess = guardedIdbCallback(tx, () => {
+      const summaries = new Map();
+      for (const collection of collections.result) {
+        if (!Array.isArray(collection.packages)) continue;
+        for (const member of collection.packages) {
+          if (typeof member?.packageKey !== "string") continue;
+          summaries.set(member.packageKey, { packageId: member.packageId, songName: collection.songName,
+            difficulty: member.difficultyLabel, createdAtMs: collection.createdAtMs });
+        }
+      }
+      const live = new Set(keys.result);
+      for (const {key, summary} of cached.result) {
+        if (typeof key !== "string" || !key.startsWith(summaryPrefix)) continue;
+        const packageKey = key.slice(summaryPrefix.length);
+        if (!live.has(packageKey)) meta.delete(key);
+        else if (summary?.key === packageKey) summaries.set(packageKey, summary);
+      }
+      for (const key of live) {
+        if (typeof key !== "string") continue;
+        if (summaries.has(key)) packages.push(projectSummary(key, summaries.get(key)));
+        else {
+          // Only standalone old records lack both membership and summary metadata.
+          const request = store.get(key);
+          request.onsuccess = guardedIdbCallback(tx, () => {
+            const summary = summaryFor(request.result);
+            packages.push(summary);
+            meta.put({ key: summaryPrefix + key, summary });
+          });
+        }
+      }
+    });
+    tx.oncomplete = () => resolve({ packages, collections: collections.result });
+    tx.onerror = () => reject(transactionStorageError(tx, "indexeddb_transaction_failed", "IndexedDB metadata list failed"));
+    tx.onabort = () => reject(transactionStorageError(tx, "indexeddb_transaction_aborted", "IndexedDB metadata list aborted"));
   });
-  try { return await cooperativeRead(collectionListSteps(values.records, values.collections)); }
-  catch (error) { throw boundedStorageError(error, "storage_record_invalid", "Stored authoring data is invalid"); }
-}
-/** @param {StoredPackageRecord[]} values */
-function* packageListSteps(values) {
-  const summaries = [];
-  for (const value of values) { summaries.push(summaryFor(yield* copyRecordSteps(value))); yield /** @type {const} */ (true); }
-  return summaries.sort((a, b) => a.key.localeCompare(b.key));
-}
-/** @param {StoredPackageRecord[]} values @param {StoredCollectionRecord[]} stored */
-function* collectionListSteps(values, stored) {
-  const records = new Map(), collections = new Map();
-  for (const value of values) { const record = yield* copyRecordSteps(value); records.set(record.key, record); yield /** @type {const} */ (true); }
-  for (const value of stored) { const collection = copyCollection(value); collections.set(collection.collectionId, collection); yield /** @type {const} */ (true); }
-  return collectionSummaries(records, collections);
 }
 /** @template T @param {Generator<void | true, T, unknown>} steps @param {import('./cooperative.js').CooperativeOptions} [readOptions] */
 async function cooperativeRead(steps,readOptions) {
@@ -278,7 +319,7 @@ function getIndexedDbCollection(database, collectionId) {
   });
 }
 /** @param {IDBDatabase} database @param {string} collectionId */
-function deleteIndexedDbCollection(database,collectionId){return new Promise((resolve,reject)=>{const tx=database.transaction(["packages","assets","collections"],"readwrite"),packages=tx.objectStore("packages"),collections=tx.objectStore("collections"),request=collections.get(collectionId);let deleted=false;request.onsuccess=guardedIdbCallback(tx,()=>{if(request.result){const collection=copyCollection(request.result);for(const key of collection.packageKeys)packages.delete(key);collections.delete(collectionId);deleted=true;garbageCollectIndexedDbAssets(tx);return;}if(collectionId.startsWith("legacy:")){const key=collectionId.slice(7),legacyRequest=packages.getKey(key);legacyRequest.onsuccess=guardedIdbCallback(tx,()=>{if(legacyRequest.result!==undefined){packages.delete(key);deleted=true;garbageCollectIndexedDbAssets(tx);}});}});tx.oncomplete=()=>resolve(deleted);tx.onerror=()=>reject(transactionStorageError(tx,"indexeddb_transaction_failed","IndexedDB collection delete failed"));tx.onabort=()=>reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB collection delete aborted"));});}
+function deleteIndexedDbCollection(database,collectionId){return new Promise((resolve,reject)=>{const tx=database.transaction(["packages","assets","collections","meta"],"readwrite"),packages=tx.objectStore("packages"),collections=tx.objectStore("collections"),request=collections.get(collectionId);let deleted=false;request.onsuccess=guardedIdbCallback(tx,()=>{if(request.result){const collection=copyCollection(request.result);for(const key of collection.packageKeys)removePackage(tx,key);collections.delete(collectionId);deleted=true;garbageCollectIndexedDbAssets(tx);return;}if(collectionId.startsWith("legacy:")){const key=collectionId.slice(7),legacyRequest=packages.getKey(key);legacyRequest.onsuccess=guardedIdbCallback(tx,()=>{if(legacyRequest.result!==undefined){removePackage(tx,key);deleted=true;garbageCollectIndexedDbAssets(tx);}});}});tx.oncomplete=()=>resolve(deleted);tx.onerror=()=>reject(transactionStorageError(tx,"indexeddb_transaction_failed","IndexedDB collection delete failed"));tx.onabort=()=>reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB collection delete aborted"));});}
 /** @param {IDBTransaction} tx @param {(()=>void) | undefined} [abort] */
 function garbageCollectIndexedDbAssets(tx,abort){const packageRequest=tx.objectStore("packages").getAll();packageRequest.onsuccess=guardedIdbCallback(tx,()=>{const used=new Set();for(const value of packageRequest.result){const record=copyRecord(value);for(const ref of record.assetRefs??[])used.add(ref.contentHash);}const cursorRequest=tx.objectStore("assets").openCursor();cursorRequest.onsuccess=guardedIdbCallback(tx,()=>{const cursor=cursorRequest.result;if(!cursor)return;if(typeof cursor.key==="string"&&!used.has(cursor.key))cursor.delete();cursor.continue();},undefined,abort);},undefined,abort);}
 /** @param {IDBTransaction} tx @param {string} key */
@@ -287,23 +328,14 @@ function removeIndexedDbPackageFromCollections(tx,key){const store=tx.objectStor
 function copySharedAssetRecord(value){if(!exactRecord(value,["contentHash","bytes","byteLength"]))throw storageError("storage_record_invalid","Stored shared asset shape is invalid");const contentHash=valueFor(value,"contentHash"),bytes=valueFor(value,"bytes"),byteLength=valueFor(value,"byteLength");if(typeof contentHash!=="string"||!/^sha256:[0-9a-f]{64}$/u.test(contentHash)||!(bytes instanceof Uint8Array)||byteLength!==bytes.byteLength)throw storageError("storage_record_invalid","Stored shared asset values are invalid");return {contentHash,bytes:Uint8Array.from(bytes),byteLength};}
 
 /** @param {IDBDatabase} database @param {string} key */
-function deleteExisting(database,key){return new Promise((resolve,reject)=>{const tx=database.transaction(["packages","assets","collections"],"readwrite"),store=tx.objectStore("packages"),request=store.getKey(key);let deleted=false;request.onsuccess=guardedIdbCallback(tx,()=>{if(request.result!==undefined){store.delete(key);deleted=true;removeIndexedDbPackageFromCollections(tx,key);garbageCollectIndexedDbAssets(tx);}});request.onerror=()=>reject(idbStorageError(request.error,"indexeddb_request_failed","IndexedDB delete lookup failed"));tx.oncomplete=()=>resolve(deleted);tx.onerror=()=>reject(transactionStorageError(tx,"indexeddb_transaction_failed","IndexedDB delete transaction failed"));tx.onabort=()=>reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB delete transaction aborted"));});}
+function deleteExisting(database,key){return new Promise((resolve,reject)=>{const tx=database.transaction(["packages","assets","collections","meta"],"readwrite"),store=tx.objectStore("packages"),request=store.getKey(key);let deleted=false;request.onsuccess=guardedIdbCallback(tx,()=>{if(request.result!==undefined){removePackage(tx,key);deleted=true;removeIndexedDbPackageFromCollections(tx,key);garbageCollectIndexedDbAssets(tx);}});request.onerror=()=>reject(idbStorageError(request.error,"indexeddb_request_failed","IndexedDB delete lookup failed"));tx.oncomplete=()=>resolve(deleted);tx.onerror=()=>reject(transactionStorageError(tx,"indexeddb_transaction_failed","IndexedDB delete transaction failed"));tx.onabort=()=>reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB delete transaction aborted"));});}
 /** @param {IDBDatabase} database @param {string} key @param {string} writeToken */
 function conditionalDelete(database, key, writeToken) {
   return new Promise((resolve, reject) => {
-    const tx = database.transaction(["packages","assets","collections"], "readwrite"); const store = tx.objectStore("packages"); const request = store.get(key); let deleted = false;
-    request.onsuccess = guardedIdbCallback(tx,() => { const value = request.result; if (value && value.writeToken === writeToken) { store.delete(key); removeIndexedDbPackageFromCollections(tx,key); garbageCollectIndexedDbAssets(tx); deleted = true; } });
+    const tx = database.transaction(["packages","assets","collections","meta"], "readwrite"); const store = tx.objectStore("packages"); const request = store.get(key); let deleted = false;
+    request.onsuccess = guardedIdbCallback(tx,() => { const value = request.result; if (value && value.writeToken === writeToken) { removePackage(tx,key); removeIndexedDbPackageFromCollections(tx,key); garbageCollectIndexedDbAssets(tx); deleted = true; } });
     request.onerror = () => reject(idbStorageError(request.error,"indexeddb_request_failed","IndexedDB request failed"));
     tx.oncomplete = () => resolve(deleted); tx.onerror = () => reject(transactionStorageError(tx,"indexeddb_transaction_failed","IndexedDB transaction failed")); tx.onabort = () => reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB transaction aborted"));
-  });
-}
-
-/** @param {IDBDatabase} database @param {string} storeName @param {IDBTransactionMode} mode @param {(store: IDBObjectStore) => IDBRequest | void} operation */
-function transaction(database, storeName, mode, operation) {
-  return new Promise((resolve, reject) => {
-    const tx = database.transaction(storeName, mode); const request = operation(tx.objectStore(storeName)); let result;
-    if (request) { request.onsuccess = () => { result = request.result; }; request.onerror = () => reject(idbStorageError(request.error,"indexeddb_request_failed","IndexedDB request failed")); }
-    tx.oncomplete = () => resolve(result); tx.onerror = () => reject(idbStorageError(tx.error,"indexeddb_transaction_failed","IndexedDB transaction failed")); tx.onabort = () => reject(idbStorageError(tx.error,"indexeddb_transaction_aborted","IndexedDB transaction aborted"));
   });
 }
 
@@ -405,7 +437,21 @@ function* copyRecordSteps(record,assumedOrientation=legacyFlowCellOrientation,fo
   yield true;
   const result={ key, package: packageCopy, packageHash, assets: assetCopies, sourceCache: sourceCopies, createdAtMs, schemaVersion: authoringDatabaseVersion, writeToken, flowCellOrientation, obstacleContract, ...(selected ? { musicalVariants: cloneData(validateMusicalVariantPackageBinding(valueFor(record,"musicalVariants"), packageValue, packageHash)) } : {}) };const refs=valueFor(record,"assetRefs");return refs===undefined?result:{...result,assetRefs:copyAssetRefs(refs)}; }
 /** @param {StoredPackageRecord} record */
-function summaryFor(record) { const packageId=valueFor(record.package,"packageId"),songName=valueFor(record.package,"songName"),source=valueFor(record.package,"source"),difficulty=isPlainRecord(source)?valueFor(source,"difficulty"):"";return deepFreeze({ key: record.key, packageId: typeof packageId==="string"?packageId:"", packageHash: record.packageHash, songName: typeof songName==="string"?songName:"", difficulty: typeof difficulty==="string"?difficulty:"", createdAtMs: record.createdAtMs, assetCount: record.assets.length, sourceCacheCount: record.sourceCache.length }); }
+function summaryFor(record) {
+  return projectSummary(record.key, {
+    packageId: valueFor(record.package, "packageId"), packageHash: record.packageHash,
+    songName: valueFor(record.package, "songName"), difficulty: valueFor(valueFor(record.package, "source"), "difficulty"),
+    createdAtMs: record.createdAtMs, assetCount: record.assets?.length, sourceCacheCount: record.sourceCache?.length
+  });
+}
+/** @param {string} key @param {Record<string, unknown>} fields */
+function projectSummary(key, fields) {
+  const { packageId, packageHash, songName, difficulty, createdAtMs, assetCount, sourceCacheCount } = fields;
+  return deepFreeze({ key, packageId: typeof packageId === "string" ? packageId : "",
+    packageHash: typeof packageHash === "string" ? packageHash : "", songName: typeof songName === "string" ? songName : "",
+    difficulty: typeof difficulty === "string" ? difficulty : "", createdAtMs: finite(createdAtMs),
+    assetCount: finite(assetCount), sourceCacheCount: finite(sourceCacheCount) });
+}
 /** @param {Map<string, StoredPackageRecord>} records */
 function usage(records) { let total = 0; for (const record of records.values()) total += recordSize(record); return total; }
 /** @param {StoredPackageRecord | undefined} record */
@@ -478,12 +524,31 @@ function hasLegacyCrossedGuard(packageValue){
   const trace=valueFor(packageValue,"conversionTrace"),boxing=isPlainRecord(trace)?valueFor(trace,"boxing"):null;
   return Array.isArray(boxing)&&boxing.some((entry)=>{const events=isPlainRecord(entry)?valueFor(entry,"events"):null;return Array.isArray(events)&&events.some((event)=>isPlainRecord(event)&&(Object.hasOwn(event,"crossed")||valueFor(event,"kind")==="crossed_guard"));});
 }
-/** @param {StoredCollectionRecord} collection */
-function collectionSummary(collection){return deepFreeze({collectionId:collection.collectionId,songName:collection.songName,createdAtMs:collection.createdAtMs,packages:collection.packages.map((entry)=>({packageKey:entry.packageKey,packageId:entry.packageId,difficultyId:entry.difficultyId,difficultyLabel:entry.difficultyLabel}))});}
-/** @param {Map<string, StoredPackageRecord>} records @param {Map<string, StoredCollectionRecord>} collections */
-function collectionSummaries(records,collections){const result=[...collections.values()].map(collectionSummary);const referenced=new Set([...collections.values()].flatMap((collection)=>collection.packageKeys));for(const [key,record] of records){if(!referenced.has(key))result.push(collectionSummary(legacyCollection(record)));}return result.sort((a,b)=>a.collectionId.localeCompare(b.collectionId));}
+/** @param {StoredCollectionRecord | ReturnType<typeof legacyMetadata>} collection @param {CollectionListOptions} [options] */
+function collectionSummary(collection, options) {
+  const { collectionId, songName, createdAtMs, sourceProvider, sourceId, sourceVersionHash } = collection;
+  return deepFreeze({ collectionId, songName, createdAtMs,
+    packages: collection.packages.map(({ packageKey, packageId, difficultyId, difficultyLabel }) => ({ packageKey, packageId, difficultyId, difficultyLabel })),
+    ...(options?.includeSource === true ? { sourceProvider, sourceId, sourceVersionHash } : {}) });
+}
+/** @param {ReturnType<typeof summaryFor>[]} packages @param {StoredCollectionRecord[]} collections @param {CollectionListOptions} [options] */
+function collectionSummaries(packages, collections, options) {
+  const result = collections.map((collection) => collectionSummary(collection, options));
+  const referenced = new Set(collections.flatMap((collection) => collection.packageKeys));
+  for (const summary of packages) {
+    if (!referenced.has(summary.key)) result.push(collectionSummary(legacyMetadata(summary), options));
+  }
+  return result.sort((a, b) => a.collectionId.localeCompare(b.collectionId));
+}
+/** @param {ReturnType<typeof summaryFor>} summary */
+function legacyMetadata(summary) {
+  const { key, songName, packageId, difficulty, createdAtMs } = summary;
+  return { collectionId: `legacy:${key}`, songName: songName || "Downloaded song", createdAtMs,
+    sourceProvider: "legacy", sourceId: key, sourceVersionHash: "legacy",
+    packages: [{ packageKey: key, packageId: packageId || key, difficultyId: difficulty || "default", difficultyLabel: difficulty || "Default" }] };
+}
 /** @param {StoredPackageRecord} record */
-function legacyCollection(record){const summary=summaryFor(record),id=`legacy:${record.key}`;return {collectionId:id,songName:summary.songName||"Downloaded song",sourceProvider:"legacy",sourceId:record.key,sourceVersionHash:"legacy",converterProfileId:"legacy",converterProfileHash:"legacy",modifierIds:[],packageKeys:[record.key],packages:[{packageKey:record.key,packageId:summary.packageId||record.key,difficultyId:summary.difficulty||"default",difficultyLabel:summary.difficulty||"Default"}],createdAtMs:record.createdAtMs,schemaVersion:authoringDatabaseVersion,writeToken:record.writeToken,flowCellOrientation:record.flowCellOrientation??legacyFlowCellOrientation,obstacleContract:record.obstacleContract??legacyObstacleContract};}
+function legacyCollection(record){return {...legacyMetadata(summaryFor(record)),converterProfileId:"legacy",converterProfileHash:"legacy",modifierIds:[],packageKeys:[record.key],schemaVersion:authoringDatabaseVersion,writeToken:record.writeToken,flowCellOrientation:record.flowCellOrientation??legacyFlowCellOrientation,obstacleContract:record.obstacleContract??legacyObstacleContract};}
 /** @param {Map<string, StoredPackageRecord>} records @param {string} collectionId */
 function legacyCollectionForId(records,collectionId){if(!collectionId.startsWith("legacy:"))return null;const record=records.get(collectionId.slice(7));return record?copyCollection(legacyCollection(record)):null;}
 /** @param {Map<string, unknown>} target @param {Map<string, unknown>} source */
