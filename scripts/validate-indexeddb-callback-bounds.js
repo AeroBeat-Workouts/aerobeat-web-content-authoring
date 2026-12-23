@@ -74,7 +74,7 @@ async function fakeAbortRace(mode) {
   await seed(name, mode === "decoder-first" ? "package" : "valid");
   const before = await inspect(name), adapter = createIndexedDbPersistenceAdapter({ indexedDB, databaseName: name }), controller = new AbortController();
   await adapter.migrate();
-  const originalAbort = IDBTransaction.prototype.abort, originalGetAll = IDBObjectStore.prototype.getAll;
+  const originalAbort = IDBTransaction.prototype.abort, originalOpenCursor = IDBObjectStore.prototype.openCursor;
   let abortCalls = 0, cancellationTriggered = false;
   IDBTransaction.prototype.abort = function () {
     abortCalls += 1;
@@ -85,8 +85,8 @@ async function fakeAbortRace(mode) {
     }
     return result;
   };
-  IDBObjectStore.prototype.getAll = function (...arguments_) {
-    const request = originalGetAll.apply(this, arguments_);
+  IDBObjectStore.prototype.openCursor = function (...arguments_) {
+    const request = originalOpenCursor.apply(this, arguments_);
     if (mode === "cancellation-first" && !cancellationTriggered && this.name === "packages") {
       cancellationTriggered = true;
       controller.abort();
@@ -118,7 +118,7 @@ async function fakeAbortRace(mode) {
     }
   } finally {
     IDBTransaction.prototype.abort = originalAbort;
-    IDBObjectStore.prototype.getAll = originalGetAll;
+    IDBObjectStore.prototype.openCursor = originalOpenCursor;
     adapter.destroy(); await remove(name);
   }
 }

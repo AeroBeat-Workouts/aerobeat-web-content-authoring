@@ -320,8 +320,35 @@ function getIndexedDbCollection(database, collectionId) {
 }
 /** @param {IDBDatabase} database @param {string} collectionId */
 function deleteIndexedDbCollection(database,collectionId){return new Promise((resolve,reject)=>{const tx=database.transaction(["packages","assets","collections","meta"],"readwrite"),packages=tx.objectStore("packages"),collections=tx.objectStore("collections"),request=collections.get(collectionId);let deleted=false;request.onsuccess=guardedIdbCallback(tx,()=>{if(request.result){const collection=copyCollection(request.result);for(const key of collection.packageKeys)removePackage(tx,key);collections.delete(collectionId);deleted=true;garbageCollectIndexedDbAssets(tx);return;}if(collectionId.startsWith("legacy:")){const key=collectionId.slice(7),legacyRequest=packages.getKey(key);legacyRequest.onsuccess=guardedIdbCallback(tx,()=>{if(legacyRequest.result!==undefined){removePackage(tx,key);deleted=true;garbageCollectIndexedDbAssets(tx);}});}});tx.oncomplete=()=>resolve(deleted);tx.onerror=()=>reject(transactionStorageError(tx,"indexeddb_transaction_failed","IndexedDB collection delete failed"));tx.onabort=()=>reject(transactionStorageError(tx,"indexeddb_transaction_aborted","IndexedDB collection delete aborted"));});}
-/** @param {IDBTransaction} tx @param {(()=>void) | undefined} [abort] */
-function garbageCollectIndexedDbAssets(tx,abort){const packageRequest=tx.objectStore("packages").getAll();packageRequest.onsuccess=guardedIdbCallback(tx,()=>{const used=new Set();for(const value of packageRequest.result){const record=copyRecord(value);for(const ref of record.assetRefs??[])used.add(ref.contentHash);}const cursorRequest=tx.objectStore("assets").openCursor();cursorRequest.onsuccess=guardedIdbCallback(tx,()=>{const cursor=cursorRequest.result;if(!cursor)return;if(typeof cursor.key==="string"&&!used.has(cursor.key))cursor.delete();cursor.continue();},undefined,abort);},undefined,abort);}
+/** Walk one row at a time and keep only asset hashes. Copying every stored chart
+ * here (canonical JSON, encode, deep clone) made each write cost the whole library.
+ * The record shape and references are still checked, so a row whose references
+ * cannot be trusted aborts the transaction instead of losing its audio.
+ * @param {IDBTransaction} tx @param {(()=>void) | undefined} [abort] */
+function garbageCollectIndexedDbAssets(tx,abort){
+  const used=new Set(),packageRequest=tx.objectStore("packages").openCursor();
+  packageRequest.onsuccess=guardedIdbCallback(tx,()=>{
+    const packageCursor=packageRequest.result;
+    if(packageCursor){
+      for(const ref of storedAssetRefs(packageCursor.value))used.add(ref.contentHash);
+      packageCursor.continue();return;
+    }
+    const cursorRequest=tx.objectStore("assets").openCursor();
+    cursorRequest.onsuccess=guardedIdbCallback(tx,()=>{const cursor=cursorRequest.result;if(!cursor)return;if(typeof cursor.key==="string"&&!used.has(cursor.key))cursor.delete();cursor.continue();},undefined,abort);
+  },undefined,abort);
+}
+/** @param {unknown} record */
+function storedAssetRefs(record){
+  assertRecordShape(record);
+  const refs=valueFor(record,"assetRefs");
+  return refs===undefined?[]:copyAssetRefs(refs);
+}
+/** @param {unknown} record */
+function assertRecordShape(record){
+  const selected = isPlainRecord(record) && Object.hasOwn(/** @type {object} */(record), "musicalVariants");
+  const baseKeys=["key","package","packageHash","assets","sourceCache","createdAtMs","schemaVersion","writeToken",...(selected ? ["musicalVariants"] : [])],refKeys=[...baseKeys,"assetRefs"],orientedBaseKeys=[...baseKeys,"flowCellOrientation"],orientedRefKeys=[...refKeys,"flowCellOrientation"],contractBaseKeys=[...orientedBaseKeys,"obstacleContract"],contractRefKeys=[...orientedRefKeys,"obstacleContract"];
+  if(!exactRecord(record,baseKeys)&&!exactRecord(record,refKeys)&&!exactRecord(record,orientedBaseKeys)&&!exactRecord(record,orientedRefKeys)&&!exactRecord(record,contractBaseKeys)&&!exactRecord(record,contractRefKeys))throw storageError("storage_record_invalid","Stored package record shape is invalid");
+}
 /** @param {IDBTransaction} tx @param {string} key */
 function removeIndexedDbPackageFromCollections(tx,key){const store=tx.objectStore("collections"),request=store.getAll();request.onsuccess=guardedIdbCallback(tx,()=>{for(const value of request.result){const collection=copyCollection(value);if(!collection.packageKeys.includes(key))continue;if(collection.packageKeys.length===1){store.delete(collection.collectionId);continue;}store.put({...collection,packageKeys:collection.packageKeys.filter((item)=>item!==key),packages:collection.packages.filter((entry)=>entry.packageKey!==key)});}});}
 /** @param {unknown} value */
@@ -419,7 +446,8 @@ function copyRecord(record,assumedOrientation=legacyFlowCellOrientation,forceOri
  */
 function* copyRecordSteps(record,assumedOrientation=legacyFlowCellOrientation,forceOrientation=false,assumedContract=legacyObstacleContract,forceContract=false,snapshotOnly=false) {
   const selected = isPlainRecord(record) && Object.hasOwn(record, "musicalVariants");
-  const baseKeys=["key","package","packageHash","assets","sourceCache","createdAtMs","schemaVersion","writeToken",...(selected ? ["musicalVariants"] : [])],refKeys=[...baseKeys,"assetRefs"],orientedBaseKeys=[...baseKeys,"flowCellOrientation"],orientedRefKeys=[...refKeys,"flowCellOrientation"],contractBaseKeys=[...orientedBaseKeys,"obstacleContract"],contractRefKeys=[...orientedRefKeys,"obstacleContract"];if(!exactRecord(record,baseKeys)&&!exactRecord(record,refKeys)&&!exactRecord(record,orientedBaseKeys)&&!exactRecord(record,orientedRefKeys)&&!exactRecord(record,contractBaseKeys)&&!exactRecord(record,contractRefKeys))throw storageError("storage_record_invalid","Stored package record shape is invalid");const key=valueFor(record,"key"),packageValue=valueFor(record,"package"),packageHash=valueFor(record,"packageHash"),createdAtMs=valueFor(record,"createdAtMs"),writeToken=valueFor(record,"writeToken"),storedOrientation=valueFor(record,"flowCellOrientation"),flowCellOrientation=forceOrientation||storedOrientation===undefined?assumedOrientation:storedOrientation,storedContract=valueFor(record,"obstacleContract"),obstacleContract=forceContract||storedContract===undefined?assumedContract:storedContract;if(typeof key!=="string"||!key||key.length>1024||!isPlainRecord(packageValue)||typeof packageHash!=="string"||!/^sha256:[0-9a-f]{64}$/u.test(packageHash)||!Number.isSafeInteger(createdAtMs)||Number(createdAtMs)<0||typeof writeToken!=="string"||writeToken.length>128||(flowCellOrientation!==correctedFlowCellOrientation&&flowCellOrientation!==legacyFlowCellOrientation)||(obstacleContract!==currentObstacleContract&&obstacleContract!==legacyObstacleContract))throw storageError("storage_record_invalid","Stored package record values are invalid");let packageCopy;
+  assertRecordShape(record);
+  const key=valueFor(record,"key"),packageValue=valueFor(record,"package"),packageHash=valueFor(record,"packageHash"),createdAtMs=valueFor(record,"createdAtMs"),writeToken=valueFor(record,"writeToken"),storedOrientation=valueFor(record,"flowCellOrientation"),flowCellOrientation=forceOrientation||storedOrientation===undefined?assumedOrientation:storedOrientation,storedContract=valueFor(record,"obstacleContract"),obstacleContract=forceContract||storedContract===undefined?assumedContract:storedContract;if(typeof key!=="string"||!key||key.length>1024||!isPlainRecord(packageValue)||typeof packageHash!=="string"||!/^sha256:[0-9a-f]{64}$/u.test(packageHash)||!Number.isSafeInteger(createdAtMs)||Number(createdAtMs)<0||typeof writeToken!=="string"||writeToken.length>128||(flowCellOrientation!==correctedFlowCellOrientation&&flowCellOrientation!==legacyFlowCellOrientation)||(obstacleContract!==currentObstacleContract&&obstacleContract!==legacyObstacleContract))throw storageError("storage_record_invalid","Stored package record values are invalid");let packageCopy;
   if(snapshotOnly) {
     try { packageCopy=/** @type {Record<string, unknown>} */ (snapshotCanonicalData(packageValue)); }
     catch { throw storageError("storage_record_invalid","Stored package must contain canonical plain data"); }
