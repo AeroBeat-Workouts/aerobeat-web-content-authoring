@@ -37,6 +37,20 @@ for (const [operation, write] of Object.entries(writes)) {
 }
 mock.restoreAll();
 
+// A well-shaped row whose assetRefs are invalid must abort the write: skipping it would delete its audio.
+const bad = (await batch("bad", "bad-refs", hashOf("7"))).packages[0];
+bad.assetRefs = [{ path: "media/audio/song.ogg", contentHash: "bad" }];
+await raw("readwrite", (tx) => { tx.objectStore("packages").put(bad); tx.objectStore("assets").put({ contentHash: hashOf("7"), bytes: new Uint8Array([7]), byteLength: 1 }); });
+const before = await snapshot();
+for (const write of [
+  async () => adapter.put((await batch("z", "after-bad", hashOf("5"), { inline: true })).packages[0]),
+  async () => adapter.delete(`${marker}-a`)
+]) {
+  await assert.rejects(write, (error) => /** @type {any} */ (error).code === "storage_record_invalid");
+  assert.deepEqual(await snapshot(), before);
+}
+await raw("readwrite", (tx) => { tx.objectStore("packages").delete("bad-refs"); tx.objectStore("assets").delete(hashOf("7")); });
+
 // Collection still works: the referenced audio stays, every orphan goes.
 assert.deepEqual(await assetKeys(), [hashOf("1")]);
 assert.ok(await adapter.get(`${marker}-a`));
@@ -45,6 +59,25 @@ assert.deepEqual(await assetKeys(), []);
 adapter.destroy();
 await new Promise((resolve, reject) => { const request = indexedDB.deleteDatabase(name); request.onsuccess = resolve; request.onerror = () => reject(request.error); });
 console.log("IndexedDB asset collection bounds validation passed (5 writes: no package getAll, no unrelated chart copies)");
+
+/** @param {IDBTransactionMode} mode @param {(tx: IDBTransaction) => unknown} use @returns {Promise<any>} */
+function raw(mode, use) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(name);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction(["packages", "assets", "collections"], mode);
+      const result = use(tx);
+      tx.oncomplete = () => { open.result.close(); resolve(result); };
+      tx.onerror = () => reject(tx.error);
+    };
+  });
+}
+
+async function snapshot() {
+  const requests = await raw("readonly", (tx) => ["packages", "assets", "collections"].map((store) => tx.objectStore(store).getAll()));
+  return requests.map((/** @type {IDBRequest} */ request) => request.result);
+}
 
 /** @returns {Promise<IDBValidKey[]>} */
 function assetKeys() {
