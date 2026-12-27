@@ -39,7 +39,7 @@ export async function executeWorkerConversion(request, runtime = {}) {
   if (normalized.options.sourceDifficultyHash && normalized.options.sourceDifficultyHash !== exactDifficultyHash) throw workerError("difficulty_hash_mismatch", "Worker difficulty bytes do not match the verified source hash");
   normalized.options.sourceDifficultyHash = exactDifficultyHash;
   checkAbort(runtime.signal);
-  const converted = await convertDifficulty(sourceSummary, normalized.options, (progress, phase) => { checkAbort(runtime.signal); safeProgress(runtime.onProgress, progress, phase); });
+  const converted = await convertDifficulty(sourceSummary, normalized.options, (progress, phase) => { checkAbort(runtime.signal); safeProgress(runtime.onProgress, progress, phase); }, runtime.generated === true);
   checkAbort(runtime.signal);
   const validation = await validateAuthoredPackage(converted.package);
   if (!validation.valid) throw workerError("package_validation_failed", validation.issues.map((entry) => entry.code).join(", "));

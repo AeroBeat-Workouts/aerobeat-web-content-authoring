@@ -2,6 +2,10 @@
 
 Provider-neutral browser conversion, local authoring persistence, and deterministic package export for AeroBeat Web.
 
+## Generated Flow swings
+
+After crossing swaps, generated charts check simultaneous directional notes for each hand before hashing. Horizontal swings must share a row and vertical swings must share a column. Arc and burst endpoints always stay. The converter drops conflicting unlinked notes and records the reason in the trace. This check does not change original imports or stored charts.
+
 ## Responsibility
 
 `@aerobeat/web-content-authoring` consumes a safe source bundle with exactly this capability boundary:
