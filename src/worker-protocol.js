@@ -20,7 +20,7 @@ export const authoringWorkerProtocolVersion = 2;
  * Execute one strictly narrowed structured-clone-safe conversion request.
  *
  * @param {unknown} request
- * @param {{signal?: AbortSignal, onProgress?: (progress: number, phase: string) => void}} [runtime]
+ * @param {{signal?: AbortSignal, generated?: boolean, onProgress?: (progress: number, phase: string) => void}} [runtime]
  */
 export async function executeWorkerConversion(request, runtime = {}) {
   if (isPlainRecord(request) && Object.getOwnPropertyDescriptor(request, "kind")?.value === "reprocess-boxing") {
@@ -34,7 +34,7 @@ export async function executeWorkerConversion(request, runtime = {}) {
   if (normalized.options.converterProfile) normalized.options.converterProfile = await normalizeConverterProfile(normalized.options.converterProfile);
   checkAbort(runtime.signal);
   safeProgress(runtime.onProgress, 0.05, "parsing");
-  const sourceSummary = parseBeatMapDifficulty(normalized.difficultyBytes, normalized.format);
+  const sourceSummary = parseBeatMapDifficulty(normalized.difficultyBytes, normalized.format, runtime.generated === true);
   const exactDifficultyHash = await prefixedSha256(normalized.difficultyBytes);
   if (normalized.options.sourceDifficultyHash && normalized.options.sourceDifficultyHash !== exactDifficultyHash) throw workerError("difficulty_hash_mismatch", "Worker difficulty bytes do not match the verified source hash");
   normalized.options.sourceDifficultyHash = exactDifficultyHash;

@@ -2,6 +2,20 @@
 
 import { deriveObstacleGridMask, isObstacleGameplayGeometry, isObstacleSourceGeometry, maximumObstaclesPerChart } from "@aerobeat/web-contracts/obstacle-contracts";
 import { canonicalJson, cloneData, deepFreeze, prefixedSha256 } from "./canonical.js";
+import { createAuthoredBeatToTimelineMs } from "@aerobeat/web-contracts/authored-timing";
+
+/** @param {readonly Readonly<Record<string, unknown>>[]} events @param {number} bpm */
+function songTiming(events, bpm) {
+  const tempoSegments = [{ startBeat: 0, bpm }];
+  for (const [index, event] of events.entries()) {
+    if (index === 0 && event.startBeat === 0) {
+      if (event.bpm !== bpm) throw new Error("spawn_timing_mismatch");
+      continue;
+    }
+    tempoSegments.push({ startBeat: Number(event.startBeat), bpm: Number(event.bpm) });
+  }
+  return { anchorMs: 0, tempoSegments, stopSegments: [], timeSignatureSegments: [{ startBeat: 0, numerator: 4, denominator: 4 }] };
+}
 import { normalizeConverterProfile } from "./converter-profile.js";
 import { createAuthoredNotePalette, flowPaletteReference, verifySourceNotePalette } from "./note-palette.js";
 import { verifyBeatSaberSpawnTiming } from "./spawn-timing.js";
@@ -85,7 +99,8 @@ export async function convertDifficulty(sourceSummary, options, onProgress = () 
   const packageId = `ab-songpkg-${songToken}-${sanitizeToken(options.sourceVersionHash).slice(0, 12)}-${difficulty.toLowerCase()}`;
   const songId = `ab-song-${songToken}`;
   const sets = charts.map((chart) => ({ schemaId: "aerobeat.set.v1", schemaVersion: 1, recordVersion: 1, setId: `ab-set-${String(chart.chartId).replace(/^ab-chart-/u, "")}`, setName: `${titleize(songToken)} ${difficulty} ${titleize(String(chart.mode))}`, songId, chartId: chart.chartId }));
-  const durationSec = estimateDuration(charts, bpm);
+  const timing = songTiming(sourceSummary.bpmEvents ?? [], bpm);
+  const durationSec = estimateDuration(charts, timing);
   const packageRecord = {
     schemaId: authoredPackageSchemaId,
     schemaVersion: authoredPackageSchemaVersion,
@@ -119,7 +134,7 @@ export async function convertDifficulty(sourceSummary, options, onProgress = () 
       songName: options.songName || titleize(songToken),
       durationSec,
       ...(options.audioPath && options.audioContentHash ? { audio: { filePath: options.audioPath, contentHash: options.audioContentHash } } : {}),
-      timing: { anchorMs: 0, tempoSegments: [{ startBeat: 0, bpm }], stopSegments: [], timeSignatureSegments: [{ startBeat: 0, numerator: 4, denominator: 4 }] }
+      timing
     },
     charts,
     sets,
@@ -217,7 +232,11 @@ async function colliderChartFor(generated, recipe, difficulty, songToken, source
 /** @param {Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>} sourceSummary @param {Difficulty} difficulty @param {number} bpm @param {DataRecord} recipe @param {readonly string[]} modifiers @param {{guardRelocationRadius:number,reachAllowanceSubcells:number,guardSpacing:number,sameHandPunchMinGapMs:number,repeatedPunchSwitchChancePercent:number,repeatedGuardReplaceChancePercent:number,kneeStrikeChancePercent?:number,profileApplied:boolean,uppercutOppositeLane?:boolean,anyOppositeLane?:boolean}} converterSettings */
 async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers, converterSettings, kneeEnabled = false, eventMinGapMs = colliderPunchMinGapMs) {
   const trace = [];
-  const obstacleWindows = obstaclesFor(sourceSummary.obstacles ?? [], bpm);
+  const timing = songTiming(sourceSummary.bpmEvents ?? [], bpm);
+  const mapBeat = timing.tempoSegments.length === 1
+    ? (/** @type {number} */ beat) => beatToMs(beat, bpm)
+    : createAuthoredBeatToTimelineMs(timing);
+  const obstacleWindows = obstaclesFor(sourceSummary.obstacles ?? [], mapBeat);
   const groups = noteGroups(sourceSummary.colorNotes ?? []);
   /** @type {DataRecord[]} */ const candidates = [];
   const rowCounts = [0, 0, 0];
@@ -254,12 +273,12 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
   const resolvedObstacleWindows = resolveBoxingObstacles(obstacleWindows, {
     maxObstacleDurationMs: Number(converterSettings["maxObstacleDurationMs"] ?? 3000),
     obstacleCooldownMs: Number(converterSettings["obstacleCooldownMs"] ?? 4000),
-    msPerBeat: 60000 / bpm
+    mapBeat, tempoSegments: timing.tempoSegments
   }, obstacleType);
   const obstacleWindowActive = (timeMs) => resolvedObstacleWindows.some((window) => timeMs >= window.startMs && timeMs <= window.endMs);
   const handGap = (/** @type {number} */ startMs, /** @type {string} */ hand) => startMs - lastHandBeatMs[/** @type {"left" | "right"} */ (hand)];
   for (const candidate of candidates) {
-    const start = Number(candidate.start); const startMs = beatToMs(start, bpm);
+    const start = Number(candidate.start); const startMs = mapBeat(start);
     if (startMs - lastEventMs + 0.0001 < eventMinGapMs) { trace.push(dropTrace(candidate, "event_min_gap", { spacingMs: startMs - lastEventMs })); continue; }
     if (candidate.kind === "knee") {
       const sourceEventIds = cloneData(candidate.sourceEventIds);
@@ -322,7 +341,7 @@ async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers,
     }
     // 0.0.89 (Derrick) rule 1: no punch may be authored while a weave/squat is up.
     if (obstacleWindowActive(startMs)) { trace.push(dropTrace(candidate, "obstacle_window_active")); continue; }
-    const reason = staticInfeasibility(candidate, bpm, obstacleWindows, difficulty, converterSettings);
+    const reason = staticInfeasibility(candidate, startMs, obstacleWindows, difficulty, converterSettings);
     if (reason) { trace.push(dropTrace(candidate, reason, candidate.repetition ? { repetition: cloneData(candidate.repetition) } : {})); continue; }
     const spatial = spatialTarget(family, hand, Number(candidate.targetRow), { uppercutOppositeLane: converterSettings.uppercutOppositeLane, anyOppositeLane: converterSettings.anyOppositeLane, anyPunch: modifiers.includes("any_punch") }); const blocked = blockedSubcellsAt(startMs, resolvedObstacleWindows);
     const safe = /** @type {number[]} */ (spatial.acceptedSubcells).filter((subcell) => !blocked.has(subcell));
@@ -404,27 +423,27 @@ async function applyRepeatedGuardCandidates(candidates, recipeIdValue, settings)
 }
 
 
-/** @param {DataRecord} candidate @param {number} bpm @param {ObstacleWindow[]} obstacles @param {Difficulty} difficulty @param {{guardRelocationRadius:number,reachAllowanceSubcells:number,guardSpacing:number,profileApplied:boolean,uppercutOppositeLane?:boolean,anyOppositeLane?:boolean}} converterSettings */
-function staticInfeasibility(candidate, bpm, obstacles, difficulty, converterSettings) {
-  const note = /** @type {DataRecord} */ (candidate.note); const hand = String(note.hand); const spatial = spatialTarget(String(candidate.family), hand, Number(candidate.targetRow), { uppercutOppositeLane: converterSettings.uppercutOppositeLane ?? false, anyOppositeLane: converterSettings.anyOppositeLane ?? false, anyPunch: false }); const blocked = blockedSubcellsAt(beatToMs(Number(candidate.start), bpm), obstacles);
+/** @param {DataRecord} candidate @param {number} startMs @param {ObstacleWindow[]} obstacles @param {Difficulty} difficulty @param {{guardRelocationRadius:number,reachAllowanceSubcells:number,guardSpacing:number,profileApplied:boolean,uppercutOppositeLane?:boolean,anyOppositeLane?:boolean}} converterSettings */
+function staticInfeasibility(candidate, startMs, obstacles, difficulty, converterSettings) {
+  const note = /** @type {DataRecord} */ (candidate.note); const hand = String(note.hand); const spatial = spatialTarget(String(candidate.family), hand, Number(candidate.targetRow), { uppercutOppositeLane: converterSettings.uppercutOppositeLane ?? false, anyOppositeLane: converterSettings.anyOppositeLane ?? false, anyPunch: false }); const blocked = blockedSubcellsAt(startMs, obstacles);
   // 0.0.89 (Derrick): reachability removed. Only obstacle coverage matters now.
   for (const subcell of /** @type {number[]} */ (spatial.acceptedSubcells)) { if (!blocked.has(subcell)) return ""; }
   return "spatial_target_blocked_before_optimizer";
 }
 
 /** @typedef {{startBeat:number,endBeat:number,startMs:number,endMs:number,sourceGeometry:import("@aerobeat/web-contracts/obstacle-contracts").AeroObstacleSourceGeometry,gameplayGeometry:import("@aerobeat/web-contracts/obstacle-contracts").AeroObstacleGameplayGeometry,gridMask:number[],blockedCells:number[],sourceIndex:number}} ObstacleWindow */
-/** @param {readonly Readonly<Record<string, unknown>>[]} obstacles @param {number} bpm @returns {ObstacleWindow[]} */
-function obstaclesFor(obstacles, bpm) {
+/** @param {readonly Readonly<Record<string, unknown>>[]} obstacles @param {(beat:number)=>number} mapBeat @returns {ObstacleWindow[]} */
+function obstaclesFor(obstacles, mapBeat) {
   if (obstacles.length > maximumObstaclesPerChart) throw new Error("flow_obstacle_limit_exceeded");
   return obstacles.map((entry, index) => {
     const start = Number(entry.start);
     const duration = Number(entry.duration);
     const endBeat = start + duration;
-    const resolvedEndMs = beatToMs(endBeat, bpm);
+    const resolvedEndMs = mapBeat(endBeat);
     if (!Number.isFinite(start) || start < 0 || !Number.isFinite(duration) || duration <= 0 || !Number.isFinite(endBeat) || resolvedEndMs > 86_400_000) throw new Error("flow_obstacle_interval_invalid");
     const geometry = normalizedGeometryForObstacle(entry);
     const gridMask = deriveObstacleGridMask(geometry.gameplayGeometry);
-    return { startBeat: start, endBeat, startMs: beatToMs(start, bpm) - timingWindowMs, endMs: resolvedEndMs + timingWindowMs, sourceGeometry: geometry.sourceGeometry, gameplayGeometry: geometry.gameplayGeometry, gridMask: [...gridMask], blockedCells: [...gridMask], sourceIndex: Number(entry.sourceIndex ?? index) };
+    return { startBeat: start, endBeat, startMs: mapBeat(start) - timingWindowMs, endMs: resolvedEndMs + timingWindowMs, sourceGeometry: geometry.sourceGeometry, gameplayGeometry: geometry.gameplayGeometry, gridMask: [...gridMask], blockedCells: [...gridMask], sourceIndex: Number(entry.sourceIndex ?? index) };
   });
 }
 /** @param {Readonly<Record<string, unknown>>} obstacle @returns {{sourceGeometry:import("@aerobeat/web-contracts/obstacle-contracts").AeroObstacleSourceGeometry,gameplayGeometry:import("@aerobeat/web-contracts/obstacle-contracts").AeroObstacleGameplayGeometry}} */
@@ -500,14 +519,25 @@ function canonicalObstacleShape(type) {
  * The caller deletes punches inside surviving windows, last, on the final set.
  */
 function resolveBoxingObstacles(windows, settings, classify) {
-  const msPerBeat = Math.max(settings.msPerBeat, 0.0001);
-  const maxBeats = Math.max(settings.maxObstacleDurationMs, 0) / msPerBeat;
-  const cooldownBeats = Math.max(settings.obstacleCooldownMs, 0) / msPerBeat;
+  const { mapBeat, tempoSegments } = settings;
+  // Keep constant-tempo rounding and exact cooldown boundaries in beats.
+  const flat = tempoSegments.length === 1;
+  const msPerBeat = Math.max(60000 / tempoSegments[0].bpm, 0.0001);
+  const maxMs = Math.max(settings.maxObstacleDurationMs, 0);
+  const cooldown = Math.max(settings.obstacleCooldownMs, 0) / (flat ? msPerBeat : 1);
+  const clock = flat ? (/** @type {number} */ beat) => beat : mapBeat;
 
-  // (1) Clamp duration.
+  // (1) Clamp in elapsed time, then invert only the segment containing the cap.
   const clamped = windows.map((window) => {
-    const endBeat = Math.min(window.endBeat, window.startBeat + maxBeats);
-    return { ...window, endBeat, endMs: Math.min(window.endMs, endBeat * msPerBeat + timingWindowMs) };
+    if (flat) {
+      const endBeat = Math.min(window.endBeat, window.startBeat + maxMs / msPerBeat);
+      return { ...window, endBeat, endMs: Math.min(window.endMs, endBeat * msPerBeat + timingWindowMs) };
+    }
+    const capMs = mapBeat(window.startBeat) + maxMs;
+    if (mapBeat(window.endBeat) <= capMs) return window;
+    const segment = tempoSegments.findLast((entry) => entry.startBeat <= window.endBeat && mapBeat(entry.startBeat) <= capMs);
+    const endBeat = segment.startBeat + (capMs - mapBeat(segment.startBeat)) * segment.bpm / 60000;
+    return { ...window, endBeat, endMs: capMs + timingWindowMs };
   });
 
   // (2) One obstacle at a time.
@@ -551,9 +581,9 @@ function resolveBoxingObstacles(windows, settings, classify) {
   const kept = [];
   let previousEnd = null;
   for (const window of [...cycled].sort((a, b) => a.startBeat - b.startBeat)) {
-    if (previousEnd !== null && window.startBeat < previousEnd + cooldownBeats) continue;
+    if (previousEnd !== null && clock(window.startBeat) < previousEnd + cooldown) continue;
     kept.push(window);
-    previousEnd = window.endBeat;
+    previousEnd = clock(window.endBeat);
   }
   return kept;
 }
@@ -712,5 +742,10 @@ function normalizeModifiers(values){const result=[...new Set(values.filter((valu
 function sanitizeToken(value){return value.toLowerCase().replace(/[^a-z0-9]+/gu,"-").replace(/^-+|-+$/gu,"")||"imported";}
 /** @param {string} value */
 function titleize(value){return value.replaceAll("_","-").split("-").filter(Boolean).map((word)=>word[0]?.toUpperCase()+word.slice(1)).join(" ");}
-/** @param {DataRecord[]} charts @param {number} bpm */
-function estimateDuration(charts,bpm){let maxBeat=0;for(const chart of charts)for(const beat of /** @type {DataRecord[]} */(chart.beats??[]))maxBeat=Math.max(maxBeat,Number(beat.end??beat.start??0));return Math.ceil(maxBeat*60/Math.max(bpm,1));}
+/** @param {DataRecord[]} charts @param {ReturnType<typeof songTiming>} timing */
+function estimateDuration(charts, timing) {
+  let maxBeat = 0;
+  for (const chart of charts) for (const beat of /** @type {DataRecord[]} */ (chart.beats ?? [])) maxBeat = Math.max(maxBeat, Number(beat.end ?? beat.start ?? 0));
+  if (timing.tempoSegments.length === 1) return Math.ceil(maxBeat * 60 / Math.max(timing.tempoSegments[0].bpm, 1));
+  return Math.ceil(createAuthoredBeatToTimelineMs(timing)(maxBeat) / 1000);
+}

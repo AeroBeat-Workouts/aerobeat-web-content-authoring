@@ -11,9 +11,10 @@ import { isPlainRecord } from "./canonical.js";
  *
  * @param {Uint8Array | string} input
  * @param {BeatMapFormat} format
+ * @param {boolean} [generated] Preserve bsgen's per-difficulty tempo map.
  * @returns {Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>}
  */
-export function parseBeatMapDifficulty(input, format) {
+export function parseBeatMapDifficulty(input, format, generated = false) {
   const text = typeof input === "string" ? input : new TextDecoder("utf-8", { fatal: true }).decode(input);
   let parsed;
   try {
@@ -24,7 +25,15 @@ export function parseBeatMapDifficulty(input, format) {
   if (!isPlainRecord(parsed)) throw new AuthoringParseError("difficulty_shape_invalid", "Difficulty root must be a plain record");
   if (format === "v4") return freezeSummary(normalizeV4(parsed));
   if (format === "v2") return freezeSummary(normalizeV2(parsed));
-  return freezeSummary(normalizeV3(parsed));
+  const summary = normalizeV3(parsed);
+  if (!generated || parsed.bpmEvents === undefined) return freezeSummary(summary);
+  if (!Array.isArray(parsed.bpmEvents)) throw new AuthoringParseError("tempo_invalid", "Expected bpmEvents array");
+  if (!parsed.bpmEvents.length) return freezeSummary(summary);
+  const bpmEvents = parsed.bpmEvents.map((event) => {
+    if (!isPlainRecord(event) || typeof event.b !== "number" || typeof event.m !== "number" || !Number.isFinite(event.b) || !Number.isFinite(event.m) || event.b < 0 || event.m <= 0) throw new AuthoringParseError("tempo_invalid", "Invalid generated tempo event");
+    return { startBeat: event.b, bpm: event.m };
+  });
+  return freezeSummary({ ...summary, bpmEvents });
 }
 
 /** @param {Record<string, unknown>} map */
