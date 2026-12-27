@@ -14,7 +14,7 @@ import { isPlainRecord } from "./canonical.js";
  * @param {boolean} [generated] Preserve bsgen's per-difficulty tempo map.
  * @returns {Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>}
  */
-export function parseBeatMapDifficulty(input, format, generated = false) {
+export function parseBeatMapDifficulty(input, format, generated = false, original = false) {
   const text = typeof input === "string" ? input : new TextDecoder("utf-8", { fatal: true }).decode(input);
   let parsed;
   try {
@@ -23,9 +23,13 @@ export function parseBeatMapDifficulty(input, format, generated = false) {
     throw new AuthoringParseError("difficulty_json_invalid", `Difficulty JSON could not be parsed${diagnostic(cause)}`);
   }
   if (!isPlainRecord(parsed)) throw new AuthoringParseError("difficulty_shape_invalid", "Difficulty root must be a plain record");
-  if (format === "v4") return freezeSummary(normalizeV4(parsed));
-  if (format === "v2") return freezeSummary(normalizeV2(parsed));
-  const summary = normalizeV3(parsed);
+  const summary = format === "v4" ? normalizeV4(parsed) : format === "v2" ? normalizeV2(parsed, original) : normalizeV3(parsed);
+  if (original) {
+    const walls = obstacleArray(parsed, format === "v2" ? "_obstacles" : "obstacles", "obstacles");
+    if (summary.obstacles.length !== walls.length) throw new AuthoringParseError("original_obstacle_unsupported", "Original wall has no playable footprint or unsupported geometry");
+    if ([...summary.sliders, ...summary.burstSliders].some(span => !(span.end > span.start))) throw new AuthoringParseError("original_span_unsupported", "Original arc or chain needs a positive duration");
+  }
+  if (format === "v4" || format === "v2") return freezeSummary(summary);
   if (!generated || parsed.bpmEvents === undefined) return freezeSummary(summary);
   if (!Array.isArray(parsed.bpmEvents)) throw new AuthoringParseError("tempo_invalid", "Expected bpmEvents array");
   if (!parsed.bpmEvents.length) return freezeSummary(summary);
@@ -37,7 +41,7 @@ export function parseBeatMapDifficulty(input, format, generated = false) {
 }
 
 /** @param {Record<string, unknown>} map */
-function normalizeV2(map) {
+function normalizeV2(map, original = false) {
   const notes = array(map._notes ?? map.notes);
   const colorNotes = [];
   const bombNotes = [];
@@ -53,20 +57,15 @@ function normalizeV2(map) {
       bombNotes.push({ start: number(entry._time ?? entry.b, 0), x, y, cell: cellFromXY(x, y) });
     }
   }
-  // t7sv — Legacy BeatSaber v2 `_obstacles` pairs a START entry (`_type:0`, whose
-  // `_duration` is authoritative) with a redundant END terminator (`_type:1`).
-  // Orphaned END markers (no preceding START on the same line) appear in real
-  // charts (e.g. BeatSaver 561f "Incomplete" Normal has 8 orphaned ENDs) and
-  // must not be parsed as independent obstacles. The parser skips every
-  // `_type:1` entry entirely; only START entries produce normalized obstacles.
+  // Type 1 is a crouch wall. Only the legacy workout path omits it.
   const rawV2Obstacles = obstacleArray(map, "_obstacles", "obstacles");
   const obstacles = [];
   for (let sourceIndex = 0; sourceIndex < rawV2Obstacles.length; sourceIndex += 1) {
     const entry = rawV2Obstacles[sourceIndex];
     if (!isPlainRecord(entry)) continue;
     const entryType = integer(entry._type ?? entry.type, -1);
-    if (entryType === 1) continue;
-    const obstacle = normalizeV2Obstacle(entry, sourceIndex);
+    if (!original && entryType === 1) continue;
+    const obstacle = normalizeV2Obstacle(entry, sourceIndex, original);
     if (obstacle) obstacles.push(obstacle);
   }
   const sliders = array(map._sliders ?? map.sliders).flatMap((entry) => isPlainRecord(entry) ? [{
@@ -145,19 +144,15 @@ function normalizeV4(map) {
 }
 
 /** @param {unknown} value @param {number} sourceIndex */
-function normalizeV2Obstacle(value, sourceIndex) {
+function normalizeV2Obstacle(value, sourceIndex, original = false) {
   if (!isPlainRecord(value)) throw new AuthoringParseError("obstacle_shape_invalid", "v2 obstacle must be a plain record");
   const type = requiredInteger(value, ["_type", "type"], "obstacle_type_unsupported");
   // Types other than 0/1 are Mapping Extensions precision walls (e.g. BeatSaver 6b55: types 1000+):
   // decorative, not drawn by vanilla Beat Saber. Skip them instead of rejecting the map.
   if (type !== 0 && type !== 1) return null;
-  // t7sv — classic BeatSaber legacy v2 `_width` semantics: `_width:2` means ONE
-  // cell and `_width:4` means TWO cells; values 1 and 3 pass through unchanged.
-  // The raw provider width is preserved in source geometry evidence via the
-  // normalized width after this explicit remap, so downstream consumers always
-  // see canonical grid columns rather than the legacy double-spacing encoding.
+  // Original v2 widths are already columns; only workout charts narrow them.
   const rawWidth = requiredInteger(value, ["_width", "w"], "obstacle_geometry_invalid");
-  const width = rawWidth === 2 ? 1 : rawWidth === 4 ? 2 : rawWidth;
+  const width = original ? rawWidth : rawWidth === 2 ? 1 : rawWidth === 4 ? 2 : rawWidth;
   const start = requiredFinite(value, ["_time", "b"], "obstacle_time_invalid");
   const duration = requiredFinite(value, ["_duration", "d"], "obstacle_duration_invalid");
   const x = requiredInteger(value, ["_lineIndex", "x"], "obstacle_geometry_invalid");
@@ -230,7 +225,7 @@ function obstacleRecord(start, duration, x, y, width, height, sourceIndex, kind)
   const clippedRight = Math.min(4, x + width); const clippedTop = Math.min(5, y + height);
   if (clippedRight <= clippedX || clippedTop <= clippedY) return null;
   let gameplayY; let gameplayHeight;
-  if (kind === "v2_type_0" || kind === "v2_type_1") {
+  if (kind === "v2_type_0") {
     // Legacy type conversion is fixture-defined, not inferred from its intermediate Y/H rectangle.
     gameplayY = 0; gameplayHeight = 3;
   } else {
