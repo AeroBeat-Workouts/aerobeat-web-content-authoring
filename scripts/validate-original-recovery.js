@@ -15,6 +15,11 @@ assert.equal(metadata(row, { colorNotes: [], colorNotesData: [] }).beatMapFormat
 assert.equal(metadata({ difficulty: "Expert", noteJumpMovementSpeed: 13.5 }, { version: "4.0.0" }).noteJumpMovementSpeed, 13.5);
 assert.equal(metadata(row, { version: "3.1.0", _version: "3.0.0" }).beatMapVersion, "3.1.0");
 
+for (const entry of [{ b: 1 }, { b: 1, tb: "0" }, { tb: 1 }]) {
+  assert.throws(() => parseBeatMapDifficulty(JSON.stringify({ sliders: [entry] }), "v3", false, true), /numeric endpoints/);
+}
+assert.equal(parseBeatMapDifficulty('{"_sliders":[{"_headTime":2,"_tailTime":1}]}', "v2", false, true).sliders.length, 0);
+assert.equal(parseBeatMapDifficulty('{"chains":[{"hb":2,"tb":2}]}', "v4", false, true).burstSliders.length, 0);
 const colorNotes = [1, 2, 3, 4].map(b => ({ b, x: 1, y: 1, c: 0, d: 8 }));
 const spans = [0, -1, 1].map(delta => ({ ...colorNotes[0], tb: 1 + delta, tx: 1, ty: 1, tc: 8 }));
 const chart = { colorNotes, sliders: spans, burstSliders: spans.map(s => ({ ...s, b: 3, tb: s.tb + 2, sc: 3, s: 1 })) };

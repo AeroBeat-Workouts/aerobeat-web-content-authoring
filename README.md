@@ -8,7 +8,7 @@ After crossing swaps, generated charts check simultaneous directional notes for 
 
 ## Recovering original Standard charts
 
-For decoded raw JSON, spread `originalDifficultyMetadata(infoRow, chart)` into the manifest difficulty alongside the path, rank, characteristic, palette and jump offset. It returns the canonical difficulty (`Expert+` means `ExpertPlus`), format, major, version and note jump movement speed. Missing versions stay null; recognizable chart fields determine the format. Explicit invalid or conflicting versions fail. Missing or zero speed uses 10 for Easy through Hard, 12 for Expert and 16 for ExpertPlus. Negative or malformed speeds fail. The finalized manifest still requires positive speed and compatible Info and chart formats.
+For decoded raw JSON, spread `originalDifficultyMetadata(infoRow, chart)` into the manifest difficulty alongside the path, rank, characteristic, palette and jump offset. It returns the canonical difficulty (`Expert+` means `ExpertPlus`), format, major, version and note jump movement speed. Missing versions stay null; recognizable chart fields determine the format. Invalid declarations or conflicting major versions fail. Missing or zero speed uses 10 for Easy through Hard, 12 for Expert and 16 for ExpertPlus. Negative or malformed speeds fail. The finalized manifest still requires positive speed and compatible Info and chart formats.
 
 Original conversion omits zero-length and backward arcs and chains, not their notes. This is an AeroBeat recovery policy, not a claim about the stock game. Source bytes and hashes stay unchanged. Run `node scripts/validate-original-recovery.js` for the worker regression.
 

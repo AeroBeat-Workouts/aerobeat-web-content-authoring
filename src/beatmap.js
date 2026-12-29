@@ -27,6 +27,16 @@ export function parseBeatMapDifficulty(input, format, generated = false, origina
   if (original) {
     const walls = obstacleArray(parsed, format === "v2" ? "_obstacles" : "obstacles", "obstacles");
     if (summary.obstacles.length !== walls.length) throw new AuthoringParseError("original_obstacle_unsupported", "Original wall has no playable footprint or unsupported geometry");
+    // Check raw times first: the normalizer's fallback could turn a missing tail into a zero span.
+    const groups = format === "v2" ? [parsed._sliders ?? parsed.sliders] : format === "v4" ? [parsed.arcs, parsed.chains] : [parsed.sliders, parsed.burstSliders];
+    for (const group of groups) {
+      for (const entry of array(group)) {
+        if (!isPlainRecord(entry)) continue;
+        const start = format === "v2" ? entry._headTime ?? entry.b : format === "v4" ? entry.hb : entry.b;
+        const end = format === "v2" ? entry._tailTime ?? entry.tb : entry.tb;
+        if (!Number.isFinite(start) || !Number.isFinite(end)) throw new AuthoringParseError("original_span_unsupported", "Original arc or chain needs numeric endpoints");
+      }
+    }
     // A connector cannot run backwards or occupy zero beats. Its notes stand alone.
     summary.sliders = summary.sliders.filter(span => span.end > span.start);
     summary.burstSliders = summary.burstSliders.filter(span => span.end > span.start);
