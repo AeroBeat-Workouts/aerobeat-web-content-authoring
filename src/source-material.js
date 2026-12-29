@@ -223,7 +223,45 @@ function isSourceBundle(value) { return isPlainRecord(value) && isPlainRecord(da
 /** @param {Record<string, unknown>} record @param {string} key */
 function dataProperty(record, key) { const descriptor = Object.getOwnPropertyDescriptor(record, key); if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) return undefined; return descriptor.value; }
 /** @param {string} value */
-function normalizeDifficulty(value) { const compact=value.toLowerCase().replace(/[^a-z]/gu,""); const names={easy:"Easy",normal:"Normal",hard:"Hard",expert:"Expert",expertplus:"ExpertPlus"}; const result=names[/** @type {keyof typeof names} */(compact)]; if(!result)throw sourceError("difficulty_invalid","Difficulty must be Easy, Normal, Hard, Expert or ExpertPlus"); return result; }
+function normalizeDifficulty(value) {
+  const compact = value.toLowerCase().replaceAll("+", "plus").replace(/[^a-z]/gu, "");
+  const names = { easy: "Easy", normal: "Normal", hard: "Hard", expert: "Expert", expertplus: "ExpertPlus" };
+  if (!Object.hasOwn(names, compact)) throw sourceError("difficulty_invalid", "Difficulty must be Easy, Normal, Hard, Expert or ExpertPlus");
+  return names[/** @type {keyof typeof names} */ (compact)];
+}
+
+/**
+ * Build the format and jump-speed fields for a Standard row from decoded JSON.
+ * Call before creating a manifest; never rewrite source bytes or hashes.
+ * @param {Record<string, unknown>} row
+ * @param {Record<string, unknown>} chart
+ */
+export function originalDifficultyMetadata(row, chart) {
+  if (!isPlainRecord(row) || !isPlainRecord(chart)) throw sourceError("difficulty_invalid", "Expected a difficulty row and chart");
+  const label = row.difficulty ?? row._difficulty;
+  if (typeof label !== "string") throw sourceError("difficulty_invalid", "Missing difficulty");
+  const difficulty = normalizeDifficulty(label);
+  const speed = Object.hasOwn(row, "noteJumpMovementSpeed") ? row.noteJumpMovementSpeed : Object.hasOwn(row, "_noteJumpMovementSpeed") ? row._noteJumpMovementSpeed : 0;
+  if (typeof speed !== "number" || !Number.isFinite(speed) || speed < 0) throw sourceError("spawn_timing_njs_invalid", "Invalid note jump movement speed");
+  const noteJumpMovementSpeed = speed || (difficulty === "ExpertPlus" ? 16 : difficulty === "Expert" ? 12 : 10);
+
+  let beatMapVersion = /** @type {string | null} */ (null);
+  for (const key of ["version", "_version"]) {
+    if (!Object.hasOwn(chart, key)) continue;
+    const version = chart[key];
+    if (typeof version !== "string" || !/^[234]\.\d+\.\d+$/u.test(version) || (beatMapVersion && version[0] !== beatMapVersion[0])) {
+      throw sourceError("difficulty_invalid", "Unsupported or conflicting difficulty version");
+    }
+    beatMapVersion ??= version;
+  }
+  let beatMapFormatMajor;
+  if (beatMapVersion) beatMapFormatMajor = Number(beatMapVersion[0]);
+  else if (Object.hasOwn(chart, "_notes") || Object.hasOwn(chart, "_obstacles")) beatMapFormatMajor = 2;
+  else if (Object.hasOwn(chart, "colorNotesData") || Object.hasOwn(chart, "obstaclesData")) beatMapFormatMajor = 4;
+  else if (Object.hasOwn(chart, "colorNotes") || Object.hasOwn(chart, "obstacles")) beatMapFormatMajor = 3;
+  else throw sourceError("difficulty_invalid", "Unknown difficulty format");
+  return { difficulty, beatMapFormatMajor, beatMapFormat: `v${beatMapFormatMajor}`, beatMapVersion, noteJumpMovementSpeed };
+}
 /** @param {string} value @param {number} maximumChars */
 function normalizePath(value, maximumChars) { if (!value || value.length > maximumChars || /^[\\/]|^[a-z]:/iu.test(value) || /[\u0000-\u001f\u007f-\u009f]/u.test(value)) throw sourceError("source_path_invalid", "Source path is unsafe or exceeds the character limit"); const parts=value.replaceAll("\\","/").normalize("NFC").split("/"); if(parts.some((part)=>!part||part==="."||part===".."))throw sourceError("source_path_invalid","Source path is unsafe"); return parts.join("/").toLowerCase(); }
 /** @param {(path:string)=>Uint8Array} reader @param {SourceBundle} source @param {string} path @param {number} maximum @param {string} kind */

@@ -6,6 +6,12 @@ Provider-neutral browser conversion, local authoring persistence, and determinis
 
 After crossing swaps, generated charts check simultaneous directional notes for each hand before hashing. Horizontal swings must share a row and vertical swings must share a column. Arc and burst endpoints always stay. The converter drops conflicting unlinked notes and records the reason in the trace. This check does not change original imports or stored charts.
 
+## Recovering original Standard charts
+
+For decoded raw JSON, spread `originalDifficultyMetadata(infoRow, chart)` into the manifest difficulty alongside the path, rank, characteristic, palette and jump offset. It returns the canonical difficulty (`Expert+` means `ExpertPlus`), format, major, version and note jump movement speed. Missing versions stay null; recognizable chart fields determine the format. Explicit invalid or conflicting versions fail. Missing or zero speed uses 10 for Easy through Hard, 12 for Expert and 16 for ExpertPlus. Negative or malformed speeds fail. The finalized manifest still requires positive speed and compatible Info and chart formats.
+
+Original conversion omits zero-length and backward arcs and chains, not their notes. This is an AeroBeat recovery policy, not a claim about the stock game. Source bytes and hashes stay unchanged. Run `node scripts/validate-original-recovery.js` for the worker regression.
+
 ## Responsibility
 
 `@aerobeat/web-content-authoring` consumes a safe source bundle with exactly this capability boundary:

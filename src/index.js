@@ -1,5 +1,6 @@
 // @ts-check
 
+export { originalDifficultyMetadata } from "./source-material.js";
 export { parseBeatMapDifficulty, AuthoringParseError } from "./beatmap.js";
 export { canonicalJson, prefixedSha256, sha256Hex } from "./canonical.js";
 export { convertDifficulty, reprocessBoxingChart } from "./converter.js";

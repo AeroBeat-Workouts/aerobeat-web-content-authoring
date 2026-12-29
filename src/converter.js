@@ -782,7 +782,7 @@ function beatToMs(beat,bpm){return beat*60000/Math.max(bpm,1);}
 /** @param {number} value @param {number} minimum @param {number} maximum */
 function clamp(value,minimum,maximum){return Math.max(minimum,Math.min(maximum,Math.trunc(value)));}
 /** @param {unknown} value @returns {Difficulty} */
-function normalizeDifficulty(value){const compact=String(value).toLowerCase().replace(/[^a-z]/gu,"");/** @type {Record<string, Difficulty>} */ const names={easy:"Easy",normal:"Normal",hard:"Hard",expert:"Expert",expertplus:"ExpertPlus"};const result=names[compact];if(!result)throw new Error("Unsupported difficulty");return result;}
+function normalizeDifficulty(value){const compact=String(value).toLowerCase().replaceAll("+","plus").replace(/[^a-z]/gu,"");/** @type {Record<string, Difficulty>} */ const names={easy:"Easy",normal:"Normal",hard:"Hard",expert:"Expert",expertplus:"ExpertPlus"};const result=names[compact];if(!result)throw new Error("Unsupported difficulty");return result;}
 /** @param {readonly string[]} values */
 function normalizeModifiers(values){const result=[...new Set(values.filter((value)=>supportedModifiers.includes(value)))];result.sort();return result;}
 /** @param {string} value */
