@@ -2,6 +2,12 @@
 
 Provider-neutral browser conversion, local authoring persistence, and deterministic package export for AeroBeat Web.
 
+## Original BeatSaver Flow (offline candidate)
+
+The service selects `executeWorkerConversion(request, { original: true })` for mapper charts. Flow keeps authored beat times, crossed hands, cuts, bombs and wall widths. A v2 type-1 wall is a crouch wall, not an end marker. Source rectangles stay in Beat Saber coordinates; the collision mask uses the intersecting cells of AeroBeat’s 4×3 grid. Generated charts still use their workout rules. Do not infer chart origin from the provider: both paths can use BeatSaver metadata.
+
+**Limits:** Walls without a playable footprint and connectors with missing or nonnumeric times fail original conversion. Finite zero-length or backward connectors are omitted. Extension coordinates, custom motion, lighting, rotations, variable jump speeds, tempo changes and palette overrides are not covered by the standard object comparison. Keep flagged charts on hold for separate compatibility review. Passing this check does not publish a chart or enable another difficulty.
+
 ## Generated Flow swings
 
 After crossing swaps, generated charts check simultaneous directional notes for each hand before hashing. Horizontal swings must share a row and vertical swings must share a column. Arc and burst endpoints always stay. The converter drops conflicting unlinked notes and records the reason in the trace. This check does not change original imports or stored charts.
@@ -32,7 +38,7 @@ Boxing import/reimport accepts optional `sameHandPunchMinGapMs` (integer 0–200
 
 The repeated-punch percentage compares the current punch with the previous **emitted** punch's family and assigned hand after selection. It preserves the punch family. At 100%, a source `straight_left, straight_left, straight_left` run becomes `straight_left, straight_right, straight_left`; hook and uppercut follow the same rule. Consecutive emitted punches of one family alternate hands at 100%, including when spacing removes intervening candidates. Successfully emitted guards/knees or a different punch family break the repeat; rejected candidates do not. Zero retains the existing chart/hash identity. Stored packages require reimport/reprocess to obtain the correction.
 
-Flow conversion swaps only the hands of exact-simultaneous crossed note pairs: the existing outer columns (left note in column 3, right note in column 0), plus left cell 2 or 10 paired with right cell 1 or 9 in any of the four combinations. Positions, timing, direction/any and source lineage stay with their notes; already correctly assigned and offset pairs stay unchanged. Reimporting source recomputes the Flow chart, trace and package hashes; previously signed packages are never rewritten in place.
+Non-original Flow conversion swaps only the hands of exact-simultaneous crossed note pairs: the existing outer columns (left note in column 3, right note in column 0), plus left cell 2 or 10 paired with right cell 1 or 9 in any of the four combinations. Positions, timing, direction/any and source lineage stay with their notes; already correctly assigned and offset pairs stay unchanged. Reimporting source recomputes the Flow chart, trace and package hashes; previously signed packages are never rewritten in place.
 
 The package does not call BeatSaver APIs, inspect ZIP structures, depend on provider DTOs, choose playlists, render UI, play media, score gameplay, or select a production Boxing winner. Boxing guard generation always places the left hand on player-left and the right hand on player-right, even when source notes are reversed; `sourcePair` remains neutral source evidence, but new beats/traces carry no crossing flag or `crossed_guard` modifier. The authoring validator refuses retired crossing evidence and the persistence load/read path returns `crossed_guard_reimport_required` for old signed packages while leaving their bytes/hashes listable, exportable, and deletable for management. Reimport from the source is required; no in-place hash mutation occurs.
 
