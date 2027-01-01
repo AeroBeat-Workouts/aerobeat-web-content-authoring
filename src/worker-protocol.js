@@ -36,7 +36,7 @@ export async function executeWorkerConversion(request, runtime = {}) {
   safeProgress(runtime.onProgress, 0.05, "parsing");
   const generated = runtime.generated === true;
   const original = runtime.original === true && !generated;
-  const sourceSummary = parseBeatMapDifficulty(normalized.difficultyBytes, normalized.format, generated, original);
+  const sourceSummary = parseBeatMapDifficulty(normalized.difficultyBytes, normalized.format, generated, original, normalized.options.bpm);
   const exactDifficultyHash = await prefixedSha256(normalized.difficultyBytes);
   if (normalized.options.sourceDifficultyHash && normalized.options.sourceDifficultyHash !== exactDifficultyHash) throw workerError("difficulty_hash_mismatch", "Worker difficulty bytes do not match the verified source hash");
   normalized.options.sourceDifficultyHash = exactDifficultyHash;

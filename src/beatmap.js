@@ -12,9 +12,11 @@ import { isPlainRecord } from "./canonical.js";
  * @param {Uint8Array | string} input
  * @param {BeatMapFormat} format
  * @param {boolean} [generated] Preserve bsgen's per-difficulty tempo map.
+ * @param {boolean} [original] Read a mapper-made chart, including its v2/v3 tempo changes.
+ * @param {number} [infoBpm] Info BPM; an original tempo event at the tempo already in force is a no-op and is dropped.
  * @returns {Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>}
  */
-export function parseBeatMapDifficulty(input, format, generated = false, original = false) {
+export function parseBeatMapDifficulty(input, format, generated = false, original = false, infoBpm = Number.NaN) {
   const text = typeof input === "string" ? input : new TextDecoder("utf-8", { fatal: true }).decode(input);
   let parsed;
   try {
@@ -40,6 +42,10 @@ export function parseBeatMapDifficulty(input, format, generated = false, origina
     // A connector cannot run backwards or occupy zero beats. Its notes stand alone.
     summary.sliders = summary.sliders.filter(span => span.end > span.start);
     summary.burstSliders = summary.burstSliders.filter(span => span.end > span.start);
+    if (format !== "v4") {
+      const bpmEvents = originalTempoEvents(parsed, format, infoBpm);
+      if (bpmEvents.length) Object.assign(summary, { bpmEvents });
+    }
   }
   if (format === "v4" || format === "v2") return freezeSummary(summary);
   if (!generated || parsed.bpmEvents === undefined) return freezeSummary(summary);
@@ -50,6 +56,48 @@ export function parseBeatMapDifficulty(input, format, generated = false, origina
     return { startBeat: event.b, bpm: event.m };
   });
   return freezeSummary({ ...summary, bpmEvents });
+}
+
+/**
+ * Tempo changes the game plays in an original chart: v3 `bpmEvents` or v2 `_events` type 100.
+ * `_customData._BPMChanges` are editor grid markers the game ignores, so they are never read.
+ * Each beat is counted at the tempo in force before it, as in the game and the authored timing mapper.
+ * Sorted, one event per beat (the last in source order wins), and events that keep the tempo are dropped.
+ *
+ * @param {Record<string, unknown>} map @param {"v2" | "v3"} format @param {number} infoBpm
+ */
+function originalTempoEvents(map, format, infoBpm) {
+  /** @type {{startBeat: unknown, bpm: unknown}[]} */ let raw = [];
+  if (format === "v3") {
+    if (map.bpmEvents === undefined) return [];
+    if (!Array.isArray(map.bpmEvents)) throw new AuthoringParseError("tempo_invalid", "Expected bpmEvents array");
+    raw = map.bpmEvents.map((event) => {
+      if (!isPlainRecord(event)) throw new AuthoringParseError("tempo_invalid", "Original tempo event must be a plain record");
+      return { startBeat: event.b, bpm: event.m };
+    });
+  } else {
+    for (const event of array(map._events)) {
+      if (!isPlainRecord(event) || (event._type ?? event.type) !== 100) continue;
+      // Maps older than v2.5.0 carry the BPM in _value.
+      const floatValue = event._floatValue;
+      raw.push({ startBeat: event._time ?? event.b, bpm: typeof floatValue === "number" && Number.isFinite(floatValue) ? floatValue : event._value });
+    }
+  }
+  const valid = raw.map(({ startBeat, bpm }) => {
+    if (typeof startBeat !== "number" || !Number.isFinite(startBeat) || startBeat < 0 || typeof bpm !== "number" || !Number.isFinite(bpm) || bpm <= 0) throw new AuthoringParseError("tempo_invalid", "Original tempo event needs a finite non-negative beat and a positive BPM");
+    return { startBeat, bpm };
+  });
+  valid.sort((left, right) => left.startBeat - right.startBeat);
+  const events = [];
+  let tempo = infoBpm;
+  for (let index = 0; index < valid.length; index += 1) {
+    const event = valid[index];
+    if (valid[index + 1]?.startBeat === event.startBeat) continue;
+    if (event.bpm === tempo) continue;
+    events.push(event);
+    tempo = event.bpm;
+  }
+  return events;
 }
 
 /** @param {Record<string, unknown>} map */

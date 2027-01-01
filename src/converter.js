@@ -4,12 +4,14 @@ import { deriveObstacleGridMask, isObstacleGameplayGeometry, isObstacleSourceGeo
 import { canonicalJson, cloneData, deepFreeze, prefixedSha256 } from "./canonical.js";
 import { createAuthoredBeatToTimelineMs } from "@aerobeat/web-contracts/authored-timing";
 
-/** @param {readonly Readonly<Record<string, unknown>>[]} events @param {number} bpm */
-function songTiming(events, bpm) {
+/** @param {readonly Readonly<Record<string, unknown>>[]} events @param {number} bpm @param {boolean} [original] */
+function songTiming(events, bpm, original = false) {
   const tempoSegments = [{ startBeat: 0, bpm }];
   for (const [index, event] of events.entries()) {
     if (index === 0 && event.startBeat === 0) {
-      if (event.bpm !== bpm) throw new Error("spawn_timing_mismatch");
+      // In an original chart, as in the game, a beat-0 tempo event replaces the Info BPM as the start tempo.
+      if (original) tempoSegments[0] = { startBeat: 0, bpm: Number(event.bpm) };
+      else if (event.bpm !== bpm) throw new Error("spawn_timing_mismatch");
       continue;
     }
     tempoSegments.push({ startBeat: Number(event.startBeat), bpm: Number(event.bpm) });
@@ -82,13 +84,13 @@ export async function convertDifficulty(sourceSummary, options, onProgress = () 
   // z7nw — the collider variant is single-variant and reach mapping happens at render/judge
   // time, so its authored rows come from the row-family "Balanced Height" generation
   // (balance_generated_rows, the first frozen recipe definition). The cut-family call was dropped.
-  const boxing = await reprocessBoxingChart(sourceSummary, options);
+  const boxing = await reprocessBoxingChart(sourceSummary, options, "standard", original);
   charts.push(boxing.chart);
   traces.push(boxing.trace);
-  const knee = await reprocessBoxingChart(sourceSummary, options, "knee");
+  const knee = await reprocessBoxingChart(sourceSummary, options, "knee", original);
   charts.push(knee.chart);
   traces.push(knee.trace);
-  const vr = await reprocessBoxingChart(sourceSummary, options, "vr");
+  const vr = await reprocessBoxingChart(sourceSummary, options, "vr", original);
   charts.push(vr.chart);
   traces.push(vr.trace);
 
@@ -99,7 +101,7 @@ export async function convertDifficulty(sourceSummary, options, onProgress = () 
   const packageId = `ab-songpkg-${songToken}-${sanitizeToken(options.sourceVersionHash).slice(0, 12)}-${difficulty.toLowerCase()}`;
   const songId = `ab-song-${songToken}`;
   const sets = charts.map((chart) => ({ schemaId: "aerobeat.set.v1", schemaVersion: 1, recordVersion: 1, setId: `ab-set-${String(chart.chartId).replace(/^ab-chart-/u, "")}`, setName: `${titleize(songToken)} ${difficulty} ${titleize(String(chart.mode))}`, songId, chartId: chart.chartId }));
-  const timing = songTiming(sourceSummary.bpmEvents ?? [], bpm);
+  const timing = songTiming(sourceSummary.bpmEvents ?? [], bpm, original);
   const durationSec = estimateDuration(charts, timing);
   const packageRecord = {
     schemaId: authoredPackageSchemaId,
@@ -148,8 +150,8 @@ export async function convertDifficulty(sourceSummary, options, onProgress = () 
   return deepFreeze({ package: packageRecord, packageHash, sourceHash, charts, traces, flowTrace: flow.trace });
 }
 
-/** Regenerate only the selected difficulty's Boxing chart and trace from normalized source. @param {BoxingVariant} [variantName] */
-export async function reprocessBoxingChart(sourceSummary, options, variantName = "standard") {
+/** Regenerate only the selected difficulty's Boxing chart and trace from normalized source. @param {BoxingVariant} [variantName] @param {boolean} [original] */
+export async function reprocessBoxingChart(sourceSummary, options, variantName = "standard", original = false) {
   const variant = boxingVariants[variantName];
   if (!variant) throw new Error("boxing_variant_invalid");
   const difficulty = normalizeDifficulty(options.difficulty);
@@ -187,7 +189,7 @@ export async function reprocessBoxingChart(sourceSummary, options, variantName =
   const sourceHash = await prefixedSha256(canonicalJson(sourceSummary));
   const rowRecipe = /** @type {DataRecord} */ (recipeDefinitions.find((recipe) => String(recipe.recipeId) === rowFamilyRecipeId) ?? recipeDefinitions[0]);
   const modifiers = normalizeModifiers(options.modifiers ?? []);
-  const generated = await generateEvents(sourceSummary, difficulty, bpm, rowRecipe, modifiers, converterSettings, variant.knees, variant.eventMinGapMs);
+  const generated = await generateEvents(sourceSummary, difficulty, bpm, rowRecipe, modifiers, converterSettings, variant.knees, variant.eventMinGapMs, original);
   const rulesetId = variant.rulesetId;
   const chart = await colliderChartFor(generated, rowRecipe, difficulty, sanitizeToken(options.songToken || options.sourceId || "imported"), sourceHash, modifiers, options.presentationSuggestion, converterProfile, variant);
   const trace = {
@@ -230,11 +232,11 @@ async function colliderChartFor(generated, recipe, difficulty, songToken, source
 }
 
 /** @param {Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>} sourceSummary @param {Difficulty} difficulty @param {number} bpm @param {DataRecord} recipe @param {readonly string[]} modifiers @param {{guardRelocationRadius:number,reachAllowanceSubcells:number,guardSpacing:number,sameHandPunchMinGapMs:number,repeatedPunchSwitchChancePercent:number,repeatedGuardReplaceChancePercent:number,kneeStrikeChancePercent?:number,profileApplied:boolean,uppercutOppositeLane?:boolean,anyOppositeLane?:boolean}} converterSettings */
-async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers, converterSettings, kneeEnabled = false, eventMinGapMs = colliderPunchMinGapMs) {
+async function generateEvents(sourceSummary, difficulty, bpm, recipe, modifiers, converterSettings, kneeEnabled = false, eventMinGapMs = colliderPunchMinGapMs, original = false) {
   const trace = [];
-  const timing = songTiming(sourceSummary.bpmEvents ?? [], bpm);
+  const timing = songTiming(sourceSummary.bpmEvents ?? [], bpm, original);
   const mapBeat = timing.tempoSegments.length === 1
-    ? (/** @type {number} */ beat) => beatToMs(beat, bpm)
+    ? (/** @type {number} */ beat) => beatToMs(beat, timing.tempoSegments[0].bpm)
     : createAuthoredBeatToTimelineMs(timing);
   const obstacleWindows = obstaclesFor(sourceSummary.obstacles ?? [], mapBeat);
   const groups = noteGroups(sourceSummary.colorNotes ?? []);
