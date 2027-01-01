@@ -102,7 +102,8 @@ for (const [label, chart] of Object.entries(realCharts)) {
   assert.equal(gameSeconds(120, [{ b: 8, m: 60 }])(10), 6);
 }
 
-// 2. Beat-0 event with a BPM different from Info: it is the start tempo, with no throw.
+// 2. Beat-0 event with a BPM different from Info: conversion uses it as the start tempo (no spawn_timing_mismatch),
+//    but the import is rejected by spawn_timing_bpm_mismatch because spawn timing stays on the Info BPM (held; Bead zimkd).
 {
   const chart = v3({ bpmEvents: [{ b: 0, m: 90 }, { b: 8, m: 180 }] });
   const { options, format, request } = await importOriginal(chart);
@@ -177,3 +178,6 @@ for (const [label, chart] of Object.entries(realCharts)) {
 }
 
 console.log("Original tempo: v3 and v2 (_floatValue/_value) changes match the game formula, beat-0 start tempo, no-op/_BPMChanges stay flat, invalid rejected, generated path unchanged");
+// Review follow-up: an original chart with tempo events must get the Info BPM (else no-ops could not be dropped).
+assert.throws(() => parseBeatMapDifficulty('{"version":"3.3.0","bpmEvents":[{"b":4,"m":120}]}', "v3", false, true), (error) => /** @type {{code?:string}} */ (error).code === "tempo_invalid");
+assert.equal(parseBeatMapDifficulty('{"version":"3.3.0","colorNotes":[]}', "v3", false, true).bpmEvents, undefined);

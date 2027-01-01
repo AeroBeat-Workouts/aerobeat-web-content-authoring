@@ -83,6 +83,9 @@ function originalTempoEvents(map, format, infoBpm) {
       raw.push({ startBeat: event._time ?? event.b, bpm: typeof floatValue === "number" && Number.isFinite(floatValue) ? floatValue : event._value });
     }
   }
+  if (!raw.length) return [];
+  // No-op events are dropped against the Info BPM; without it, a later no-op would silently add a segment.
+  if (!Number.isFinite(infoBpm) || infoBpm <= 0) throw new AuthoringParseError("tempo_invalid", "Original tempo events need the Info BPM");
   const valid = raw.map(({ startBeat, bpm }) => {
     if (typeof startBeat !== "number" || !Number.isFinite(startBeat) || startBeat < 0 || typeof bpm !== "number" || !Number.isFinite(bpm) || bpm <= 0) throw new AuthoringParseError("tempo_invalid", "Original tempo event needs a finite non-negative beat and a positive BPM");
     return { startBeat, bpm };
