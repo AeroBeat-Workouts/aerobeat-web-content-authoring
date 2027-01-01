@@ -181,3 +181,10 @@ console.log("Original tempo: v3 and v2 (_floatValue/_value) changes match the ga
 // Review follow-up: an original chart with tempo events must get the Info BPM (else no-ops could not be dropped).
 assert.throws(() => parseBeatMapDifficulty('{"version":"3.3.0","bpmEvents":[{"b":4,"m":120}]}', "v3", false, true), (error) => /** @type {{code?:string}} */ (error).code === "tempo_invalid");
 assert.equal(parseBeatMapDifficulty('{"version":"3.3.0","colorNotes":[]}', "v3", false, true).bpmEvents, undefined);
+// A float32 copy of the Info BPM at beat 0 (as editors write it) is a no-op: one flat segment, no spawn mismatch.
+{
+  const f32 = parseBeatMapDifficulty('{"version":"3.3.0","bpmEvents":[{"b":0,"m":120.00000762939453}],"colorNotes":[]}', "v3", false, true, 120);
+  assert.equal(f32.bpmEvents, undefined);
+  const real = parseBeatMapDifficulty('{"version":"3.3.0","bpmEvents":[{"b":0,"m":120.01}],"colorNotes":[]}', "v3", false, true, 120);
+  assert.deepEqual(real.bpmEvents, [{ startBeat: 0, bpm: 120.01 }]);
+}

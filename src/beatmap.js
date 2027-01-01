@@ -96,7 +96,9 @@ function originalTempoEvents(map, format, infoBpm) {
   for (let index = 0; index < valid.length; index += 1) {
     const event = valid[index];
     if (valid[index + 1]?.startBeat === event.startBeat) continue;
-    if (event.bpm === tempo) continue;
+    // Editors often write the Info BPM back as a float32 (105 -> 105.00001525878906). Within one part per million the
+    // timing drifts under 1.2 ms over 20 minutes, so it keeps the tempo and stays a no-op (flat, byte-identical package).
+    if (Math.abs(event.bpm - tempo) <= tempo * 1e-6) continue;
     events.push(event);
     tempo = event.bpm;
   }
