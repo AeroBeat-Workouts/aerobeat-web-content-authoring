@@ -10,7 +10,7 @@ The service selects `executeWorkerConversion(request, { original: true })` for m
 
 ## Generated Flow swings
 
-After crossing swaps, generated charts check simultaneous directional notes for each hand before hashing. Horizontal swings must share a row and vertical swings must share a column. Arc and burst endpoints always stay. The converter drops conflicting unlinked notes and records the reason in the trace. This check does not change original imports or stored charts.
+After crossing swaps, generated charts check each hand's notes at one start before hashing. They must make one swing: every arrow has the same direction, and every note, dots included, lies on that direction's straight line (the client camera guard's `oneSwing` test). Arc and burst endpoints always stay. The converter drops conflicting unlinked notes and records the reason in the trace. This check does not change original imports or stored charts.
 
 ## Recovering original Standard charts
 

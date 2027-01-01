@@ -636,7 +636,25 @@ function acceptedSubcells(cell,family,hand){const row=Math.floor(cell/4),column=
 export function buildFlowIntervalOracle(summary,difficulty,songToken,generated=false,original=false){const beats=[];const events=[];const lookup=buildFlowNoteLookup(summary.colorNotes??[]);for(const note of summary.colorNotes??[]){const emitted=emitFlowNote(note);beats.push(emitted);events.push({start:Number(note.start??0),sourceFamily:"note",result:{action:"emit",beat:cloneData(emitted),noteRef:flowNoteRef(note)},note:cloneData(note)});}for(const bomb of summary.bombNotes??[]){const emitted={start:Number(bomb.start??0),type:"bomb",placement:topLeftCell(Number(bomb.cell??0))};beats.push(emitted);events.push({start:emitted.start,sourceFamily:"bomb",result:{action:"emit",beat:cloneData(emitted)},bomb:cloneData(bomb)});}for(const obstacle of summary.obstacles??[]){const start=Number(obstacle.start??0);const end=start+Number(obstacle.duration??0);if(!(end>start))continue;const emitted={start,end,type:"obstacle",...normalizedGeometryForObstacle(obstacle),gridMask:gridMaskForObstacle(obstacle)};beats.push(emitted);events.push({start:emitted.start,sourceFamily:"obstacle",result:{action:"emit",beat:cloneData(emitted)},obstacle:cloneData(obstacle)});}for(const slider of summary.sliders??[]){const start=Number(slider.start??0);const end=Number(slider.end??slider.start??0);if(!(end>start))continue;const emitted=emitFlowArc(slider,lookup);beats.push(emitted);events.push({start,sourceFamily:"slider",result:{action:"emit",beat:cloneData(emitted)},slider:cloneData(slider)});}for(const burst of summary.burstSliders??[]){const burstStart=Number(burst.start??0);const burstEnd=Number(burst.end??burst.start??0);if(!(burstEnd>burstStart))continue;/* B1.6: drop genuinely zero/negative-length bursts — they fail the flow-interval positive-duration gate ("start at center") */const emitted={start:burstStart,end:burstEnd,type:"burst",hand:String(burst.hand??"left"),placement:topLeftCell(Number(burst.cell??0)),direction:Number(burst.direction??8),tailPlacement:topLeftCell(Number(burst.tailCell??burst.cell??0)),checkpointCount:Math.max(Number(burst.sliceCount??1),1)};if(Object.hasOwn(burst,"spacingBias"))Object.assign(emitted,{spacingBias:Number(burst.spacingBias)});beats.push(emitted);events.push({start:emitted.start,sourceFamily:"burstSlider",result:{action:"emit",beat:cloneData(emitted)},source:cloneData(burst)});}if (!original) swapCrossedFlowNotes(beats,events);
 if (generated) filterFlowAxisConflicts(beats, events);
 const order={note:0,bomb:1,obstacle:2,arc:3,burst:4};beats.sort((a,b)=>Number(a.start)-Number(b.start)||(order[/** @type {keyof typeof order} */(a.type)]??99)-(order[/** @type {keyof typeof order} */(b.type)]??99)||JSON.stringify(a).localeCompare(JSON.stringify(b)));return{chart:{schemaId:"aerobeat.chart.flow.v4",schemaVersion:4,recordVersion:2,rulesetId:flowCollidersRulesetId,chartId:`ab-chart-${songToken}-flow-${difficulty.toLowerCase()}`,chartName:`${titleize(songToken)} ${difficulty} Flow`,mode:"flow",difficulty,beats},trace:{difficulty,obstacleContract:"normalized_obstacle_v2",events}};}
-/** Keep linked endpoints first, then the first compatible line in source order.
+// 0qayo: the same one-swing test as the client camera guard (web-content runtime-modifiers.js
+// oneSwing, b5c8532), applied to one exact start/hand group of emitted notes. Grid rows increase
+// downwards. Every arrow must share one direction code; dots constrain the path but not its direction.
+const CUT_STEPS = [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+/** @param {DataRecord[]} notes */
+function isOneFlowSwing(notes) {
+  if (notes.length < 2) return true;
+  const first = Number(notes[0].placement);
+  const arrow = notes.find(note => note.requiresDirection);
+  const next = Number(notes.find(note => note.placement !== first)?.placement ?? first);
+  const [dx, dy] = arrow ? CUT_STEPS[Number(arrow.direction)] :
+    [next % 4 - first % 4, Math.floor(next / 4) - Math.floor(first / 4)];
+  return notes.every(note => {
+    if (note.requiresDirection && note.direction !== arrow?.direction) return false;
+    const cell = Number(note.placement);
+    return (cell % 4 - first % 4) * dy === (Math.floor(cell / 4) - Math.floor(first / 4)) * dx;
+  });
+}
+/** Keep linked endpoints first, then each later note only while its hand still makes one swing.
  * @param {DataRecord[]} beats @param {DataRecord[]} events */
 function filterFlowAxisConflicts(beats, events) {
   const refs = new Set();
@@ -651,28 +669,28 @@ function filterFlowAxisConflicts(beats, events) {
     }
   }
   // Before sorting, notes and their trace events share the same prefix. Links
-  // refer to source hands, but axis conflicts use the final, swapped hands.
-  const lines = new Map();
+  // refer to source hands, but swing conflicts use the final, swapped hands.
+  /** @type {Map<string, DataRecord[] | null>} */ const swings = new Map();
   const dropped = new Set();
   for (const linkedFirst of [true, false]) {
     for (const [i, beat] of beats.entries()) {
       if (beat.type !== "note") break;
-      if (!beat.requiresDirection || ![0, 1, 2, 3].includes(Number(beat.direction))) continue;
       const event = events[i];
       const result = /** @type {DataRecord} */ (event.result);
       const note = /** @type {DataRecord} */ (event.note);
       const linked = refs.has(result.noteRef) || burstEnds.has(`${beat.start}:${note.hand}:${beat.placement}`);
       if (linked !== linkedFirst) continue;
-      const vertical = Number(beat.direction) < 2;
-      const key = `${beat.start}:${beat.hand}:${vertical}`;
-      const line = vertical ? Number(beat.placement) % 4 : Math.floor(Number(beat.placement) / 4);
-      if (!lines.has(key)) lines.set(key, line);
-      else if (lines.get(key) !== line) {
-        // Two protected lines leave no compatible line for an unlinked note.
-        if (linked) { lines.set(key, -1); continue; }
-        dropped.add(beat);
-        event.result = { action: "drop", reason: "same-hand axis conflict", noteRef: result.noteRef };
+      const key = `${beat.start}:${beat.hand}`;
+      const group = swings.get(key);
+      if (group === undefined) { swings.set(key, [beat]); continue; }
+      if (linked) {
+        // Protected notes always stay; if they already disagree, no unlinked note can fit.
+        if (group) { group.push(beat); if (!isOneFlowSwing(group)) swings.set(key, null); }
+        continue;
       }
+      if (group && isOneFlowSwing([...group, beat])) { group.push(beat); continue; }
+      dropped.add(beat);
+      event.result = { action: "drop", reason: "same-hand axis conflict", noteRef: result.noteRef };
     }
   }
   if (!dropped.size) return;
