@@ -84,4 +84,19 @@ const arcStart = note(300, 4, 0, 3);
 const linked = await convert([note(300, 0, 0, 0), arcStart], { sliders: [{ ...arcStart, tb: 301, tx: 0, ty: 1, tc: 3, mu: 1, tmu: 1, m: 0 }] });
 assert.deepEqual(cells(linked.notes, 300), ["l4:3"], "arc endpoint kept, unlinked note dropped");
 
-console.log("flow one-swing: 8 conflicts dropped, 6 single swings kept, opposite hands and arc endpoint preserved");
+// Protected notes that already disagree all stay, and no unlinked note can join them.
+const arcA = note(400, 4, 0, 3), arcB = note(400, 1, 0, 0);
+const broken = await convert([arcA, arcB, note(400, 5, 0, 3)], { sliders: [
+  { ...arcA, tb: 401, tx: 0, ty: 1, tc: 3, mu: 1, tmu: 1, m: 0 }, { ...arcB, tb: 401, tx: 1, ty: 2, tc: 0, mu: 1, tmu: 1, m: 0 }] });
+assert.deepEqual(cells(broken.notes, 400), ["l1:0", "l4:3"], "disagreeing arc endpoints kept, fitting unlinked note dropped");
+
+// A burst endpoint is protected the same way.
+const burstHead = note(500, 4, 0, 3);
+const burst = await convert([note(500, 0, 0, 0), burstHead], { burstSliders: [{ ...burstHead, tb: 501, tx: 3, ty: 1, sc: 3, s: 1 }] });
+assert.deepEqual(cells(burst.notes, 500), ["l4:3"], "burst endpoint kept, unlinked note dropped");
+
+// Dots alone: the first two distinct cells set the line; an off-line dot is dropped.
+const dots = await convert([note(600, 0, 0, 8), note(600, 5, 0, 8), note(600, 6, 0, 8)]);
+assert.deepEqual(cells(dots.notes, 600), ["l0:dot", "l5:dot"], "off-line dot dropped");
+
+console.log("flow one-swing: 8 conflicts dropped, 6 single swings kept; opposite hands, arc and burst endpoints, broken protected groups and dot-only lines checked");
