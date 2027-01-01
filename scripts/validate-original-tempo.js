@@ -105,7 +105,7 @@ for (const [label, chart] of Object.entries(realCharts)) {
 // 2. Beat-0 event with a BPM different from Info: it is the start tempo, with no throw.
 {
   const chart = v3({ bpmEvents: [{ b: 0, m: 90 }, { b: 8, m: 180 }] });
-  const { options, format } = await importOriginal(chart);
+  const { options, format, request } = await importOriginal(chart);
   const summary = parseBeatMapDifficulty(JSON.stringify(chart), format, false, true, infoBpm);
   const converted = await convertDifficulty(summary, options, undefined, false, true);
   const pkg = JSON.parse(JSON.stringify(converted.package));
@@ -115,6 +115,8 @@ for (const [label, chart] of Object.entries(realCharts)) {
   assert.equal(pkg.source.spawnTiming.bpm, infoBpm);
   const validation = await validateAuthoredPackage(converted.package);
   assert.deepEqual(validation.issues.map(issue => issue.code), ["spawn_timing_bpm_mismatch"]);
+  // The real import fails loudly and the chart stays held; relaxing the cross-repo equality is a separate Bead.
+  await assert.rejects(executeWorkerConversion(request, { original: true }), (error) => /** @type {{code?:string}} */ (error).code === "package_validation_failed" && /** @type {Error} */ (error).message === "spawn_timing_bpm_mismatch");
 }
 
 // 3. Only no-op tempo events, or only _BPMChanges: one flat segment, same package as the chart with no tempo data.
