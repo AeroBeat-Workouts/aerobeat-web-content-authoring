@@ -188,3 +188,9 @@ assert.equal(parseBeatMapDifficulty('{"version":"3.3.0","colorNotes":[]}', "v3",
   const real = parseBeatMapDifficulty('{"version":"3.3.0","bpmEvents":[{"b":0,"m":120.01}],"colorNotes":[]}', "v3", false, true, 120);
   assert.deepEqual(real.bpmEvents, [{ startBeat: 0, bpm: 120.01 }]);
 }
+// Tiny steps cannot add up: each is compared with the last kept tempo, so the step past 1 ppm in total becomes a segment.
+{
+  const steps = [1, 2, 3, 4].map((b) => ({ b, m: 120 * (1 + 0.5e-6 * b) }));
+  const kept = parseBeatMapDifficulty(JSON.stringify({ version: "3.3.0", bpmEvents: steps, colorNotes: [] }), "v3", false, true, 120).bpmEvents;
+  assert.deepEqual(kept, [{ startBeat: 3, bpm: steps[2].m }]);
+}
